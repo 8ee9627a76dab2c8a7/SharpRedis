@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Master": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 6380"
+    },
+    "Replica": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 6379 --replicaof localhost 6380"
+    }
+  }
+}
