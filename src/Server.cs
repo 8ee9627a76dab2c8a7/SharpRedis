@@ -74,11 +74,11 @@ namespace codecrafters_redis
                         masterHost = replicaInfo[0];
 
                         // Special case for development environment
-                        if (masterHost.Equals("masterhost", StringComparison.OrdinalIgnoreCase))
-                        {
-                            Console.WriteLine("Development environment detected. Converting 'masterhost' to 'localhost'");
-                            masterHost = "localhost";
-                        }
+                        //if (masterHost.Equals("masterhost", StringComparison.OrdinalIgnoreCase))
+                        //{
+                        //    Console.WriteLine("Development environment detected. Converting 'masterhost' to 'localhost'");
+                        //    masterHost = "localhost";
+                        //}
 
                         if (int.TryParse(replicaInfo[1], out int masterConfigPort))
                         {
