@@ -1,4 +1,5 @@
 ﻿using codecrafters_redis.src.Commands;
+using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Protocol;
 using System;
 using System.Collections.Generic;
@@ -14,24 +15,25 @@ namespace codecrafters_redis.src.Services
         private readonly CacheService _cacheService;
         private readonly Dictionary<string, IRedisCommand> _commands;
 
-        public CommandProcessor(bool isReplica)
+        public CommandProcessor(bool isReplica, SimpleEventBus? eventBus = null)
         {
             _isReplica = isReplica;
-            _cacheService = new CacheService();
 
             // Register all commands
             _commands = new Dictionary<string, IRedisCommand>
             {
                 { "PING", new PingCommand() },
                 { "ECHO", new EchoCommand() },
-                { "GET", new GetCommand(_cacheService) },
-                { "SET", new SetCommand(_cacheService) },
+                { "GET", new GetCommand() },
+                { "SET", new SetCommand(eventBus) },
                 { "INFO", new InfoCommand(_isReplica) },
-                { "REPLICAOF", new ReplicaOfCommand() }
+                { "REPLICAOF", new ReplicaOfCommand() },
+                { "REPLCONF", new ReplConfCommand() },
+                { "PSYNC", new PsyncCommand() }
             };
         }
 
-        public async Task<string> ProcessCommandAsync(List<string> args)
+        public async Task<string> ProcessCommandAsync(List<string> args, CommandContext context)
         {
             if (args.Count == 0)
                 return RespFormatter.Error("ERR empty command");
@@ -40,7 +42,7 @@ namespace codecrafters_redis.src.Services
 
             if (_commands.TryGetValue(commandName, out var command))
             {
-                return await command.ExecuteAsync(args.Skip(1).ToList());
+                return await command.ExecuteAsync(args.Skip(1).ToList(), context);
             }
 
             return RespFormatter.Error("ERR unknown command");

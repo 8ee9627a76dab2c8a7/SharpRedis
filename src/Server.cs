@@ -1,5 +1,6 @@
 using codecrafters_redis.Services;
 using codecrafters_redis.src.Models;
+using Microsoft.AspNetCore.Hosting.Server;
 
 namespace codecrafters_redis
 {
@@ -9,10 +10,8 @@ namespace codecrafters_redis
         {
             Console.WriteLine("Starting Redis-like server...");
 
-            // Parse command line arguments
             var config = ParseArgs(args);
 
-            // Setup Redis server
             var redisServer = new RedisServer(config);
 
             // Start as master or replica
@@ -20,14 +19,15 @@ namespace codecrafters_redis
             {
                 Console.WriteLine($"Replica of {config.MasterHost}:{config.MasterPort}");
                 await redisServer.StartReplicaAsync();
+                Console.WriteLine($"Replica ready to receive connection");
+                await redisServer.StartAsync();
             }
             else
             {
                 Console.WriteLine("Running as Master.");
-            }
-
-            // Start listening for connections
-            await redisServer.StartAsync();
+                // Start listening for connections
+                await redisServer.StartAsync();
+            }            
         }
 
         private static ServerConfig ParseArgs(string[] args)

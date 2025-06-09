@@ -1,4 +1,6 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Commands;
+using codecrafters_redis.src.EventBus;
+using codecrafters_redis.src.Protocol;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -13,102 +15,55 @@ namespace codecrafters_redis.src.Services
     public class ClientHandler
     {
         private readonly CommandProcessor _commandProcessor;
+        private readonly RdbService _rdbService;
 
-        public ClientHandler(bool isReplica)
+        public ClientHandler(bool isReplica, SimpleEventBus eventBus)
         {
-            _commandProcessor = new CommandProcessor(isReplica);
+            _commandProcessor = new CommandProcessor(isReplica, eventBus);
+            _rdbService = new RdbService();
         }
 
-        public async Task ProcessClientAsync(Socket socket)
+        public async Task<bool> ProcessClientAsync(Socket socket)
         {
-            var pipe = new Pipe();
-            Task writing = FillPipeAsync(socket, pipe.Writer);
-            Task reading = ReadPipeAsync(pipe.Reader, socket);
-
-            await Task.WhenAll(reading, writing);
+            var connection = new RedisConnection(socket);
+            return await ProcessClientAsync(connection);
         }
 
-        private async Task FillPipeAsync(Socket socket, PipeWriter writer)
+        public async Task<bool> ProcessClientAsync(RedisConnection connection)
         {
-            const int minimumBufferSize = 512;
+            connection.Start();
 
             try
             {
-                while (true)
+                while (connection.IsConnected)
                 {
-                    Memory<byte> memory = writer.GetMemory(minimumBufferSize);
-                    int bytesRead = await socket.ReceiveAsync(memory, SocketFlags.None);
-                    if (bytesRead == 0)
+                    var context = CommandContext.FromClient(connection.Socket);
+                    var command = await connection.ReadCommandAsync();
+                    var response = await _commandProcessor.ProcessCommandAsync(command, context);
+
+                    bool isPsyncCommand = command.Count > 0 &&
+                                         command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
+
+                    if (!string.IsNullOrEmpty(response))
                     {
-                        break;
+                        await connection.WriteResponseAsync(response);
                     }
-                    writer.Advance(bytesRead);
 
-                    FlushResult result = await writer.FlushAsync();
-
-                    if (result.IsCompleted)
+                    if (isPsyncCommand)
                     {
-                        break;
+                        await _rdbService.SendRdbFileAsync(connection);
+
+                        // transition to ReplicaHandler
+                        return true; 
                     }
                 }
             }
-            catch (SocketException ex)
-            {
-                Console.WriteLine($"SocketException: {ex.Message}");
-            }
             catch (Exception ex)
             {
-                Console.WriteLine($"Exception: {ex.Message}");
+                Console.WriteLine($"ClientHandler error: {ex.Message}");
             }
-            finally
-            {
-                await writer.CompleteAsync();
-            }
-        }
 
-        private async Task ReadPipeAsync(PipeReader reader, Socket socket)
-        {
-            var respParser = new RespParser();
-
-            try
-            {
-                while (true)
-                {
-                    ReadResult result = await reader.ReadAsync();
-                    ReadOnlySequence<byte> buffer = result.Buffer;
-
-                    while (respParser.TryParseRESP(ref buffer, out var lines))
-                    {
-                        var response = await _commandProcessor.ProcessCommandAsync(lines);
-                        await SendResponseAsync(response, socket);
-                    }
-
-                    reader.AdvanceTo(buffer.Start, buffer.End);
-
-                    if (result.IsCompleted)
-                    {
-                        break;
-                    }
-                }
-            }
-            catch (SocketException ex)
-            {
-                Console.WriteLine($"SocketException: {ex.Message}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Exception: {ex.Message}");
-            }
-            finally
-            {
-                await reader.CompleteAsync();
-            }
-        }
-
-        private async Task SendResponseAsync(string response, Socket socket)
-        {
-            byte[] responseBytes = Encoding.UTF8.GetBytes(response);
-            await socket.SendAsync(new ArraySegment<byte>(responseBytes), SocketFlags.None);
+            return false;
         }
     }
 }

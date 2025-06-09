@@ -39,5 +39,12 @@ namespace codecrafters_redis.src.Protocol
             }
             return result;
         }
+
+        public static string FormatCommand(params string[] args)
+        {
+            string[] bulkStrings = args.Select(arg => BulkString(arg)).ToArray();
+
+            return Array(bulkStrings);
+        }
     }
 }

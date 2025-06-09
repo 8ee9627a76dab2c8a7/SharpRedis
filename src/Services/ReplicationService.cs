@@ -1,69 +1,199 @@
-﻿using System.Net.Sockets;
-using System.Text;
+﻿using codecrafters_redis.src.Commands;
+using codecrafters_redis.src.Protocol;
+using codecrafters_redis.src.Services;
+using System.Net.Sockets;
+    using System.Text;
 
-namespace codecrafters_redis.Services
-{
-    public class ReplicationService
+    namespace codecrafters_redis.Services
     {
-        public async Task<bool> ConnectToMasterAsync(string masterHost, int masterPort)
+        public class ReplicationService
         {
-            try
-            {
-                Console.WriteLine($"Attempting to connect to master at {masterHost}:{masterPort}...");
+            private Socket? _masterSocket;
+            private RedisConnection? _masterConnection;
 
-                // Validate host
-                if (string.IsNullOrEmpty(masterHost))
+            public async Task<bool> ConnectToMasterAsync(string masterHost, int masterPort, int localPort)
+            {
+                try
                 {
-                    Console.WriteLine("Error: Master host is empty or null");
+                    Console.WriteLine($"Attempting to connect to master at {masterHost}:{masterPort}...");
+
+                    if (string.IsNullOrEmpty(masterHost))
+                    {
+                        Console.WriteLine("Error: Master host is empty or null");
+                        return false;
+                    }
+
+                    _masterSocket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+
+                    var connectTask = _masterSocket.ConnectAsync(masterHost, masterPort);
+                    var timeoutTask = Task.Delay(5000); // 5 second timeout
+
+                    var completedTask = await Task.WhenAny(connectTask, timeoutTask);
+                    if (completedTask == timeoutTask)
+                    {
+                        Console.WriteLine($"Connection to master timed out after 5 seconds");
+                        return false;
+                    }
+
+                    await connectTask;
+
+                    Console.WriteLine($"Connected to master {masterHost}:{masterPort}");
+
+                    string pingCommand = RespFormatter.FormatCommand("PING");
+                    await SendResponseAsync(pingCommand, _masterSocket);
+
+                    string pingResponse = await ReceiveResponseAsync(_masterSocket);
+                    Console.WriteLine($"Master response to PING: {pingResponse}");
+
+                    string replconfPortCmd = RespFormatter.FormatCommand("REPLCONF", "listening-port", localPort.ToString());
+                    await SendResponseAsync(replconfPortCmd, _masterSocket);
+
+                    string replconfPortResponse = await ReceiveResponseAsync(_masterSocket);
+                    Console.WriteLine($"Master response to REPLCONF listening-port: {replconfPortResponse}");
+
+                    string replconfCapaCmd = RespFormatter.FormatCommand("REPLCONF", "capa", "psync2");
+                    await SendResponseAsync(replconfCapaCmd, _masterSocket);
+
+                    string replconfCapaResponse = await ReceiveResponseAsync(_masterSocket);
+
+                    string replconfPsyncCmd = RespFormatter.FormatCommand("PSYNC", "?", "-1");
+                    await SendResponseAsync(replconfPsyncCmd, _masterSocket);
+
+                    string replconfPsyncResponse = await ReceiveResponseAsync(_masterSocket);
+                    Console.WriteLine($"Master response to REPLCONF psync: {replconfPsyncResponse}");
+
+                    Console.WriteLine("[DEBUG] Reading RDB file with raw socket...");
+                    await ReceiveRdbFileAsync(_masterSocket);
+                    Console.WriteLine("[DEBUG] RDB file received and ignored");
+
+                  
+                    Console.WriteLine("[DEBUG] Creating Redis connection for commands...");
+                    _masterConnection = new RedisConnection(_masterSocket);
+                    _masterConnection.Start();
+                    Console.WriteLine("[DEBUG] Redis connection started");
+
+                    _ = Task.Run(async () => await ListenToMasterAsync());
+
+                    return true;
+                }
+                catch (SocketException ex)
+                {
+                    Console.WriteLine($"Failed to connect to master: {ex.Message}");
+                    Console.WriteLine($"Socket error code: {ex.SocketErrorCode}");
+
+                    if (ex.SocketErrorCode == SocketError.HostNotFound)
+                    {
+                        Console.WriteLine($"Host '{masterHost}' could not be resolved. Please check the hostname.");
+                        Console.WriteLine("If running locally, try using 'localhost' or '127.0.0.1' instead.");
+                    }
+
                     return false;
                 }
-
-                Socket masterSocket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-
-                // Set a timeout to avoid hanging indefinitely
-                var connectTask = masterSocket.ConnectAsync(masterHost, masterPort);
-                var timeoutTask = Task.Delay(5000); // 5 second timeout
-
-                var completedTask = await Task.WhenAny(connectTask, timeoutTask);
-                if (completedTask == timeoutTask)
+                catch (Exception ex)
                 {
-                    Console.WriteLine($"Connection to master timed out after 5 seconds");
+                    Console.WriteLine($"Failed to start replica: {ex.Message}");
                     return false;
                 }
-
-                await connectTask; // Will throw if connection failed
-
-                Console.WriteLine($"Connected to master {masterHost}:{masterPort}");
-
-                string pingStr = "*1\r\n$4\r\nPING\r\n";
-                await SendResponseAsync(pingStr, masterSocket);
-
-                return true;
             }
-            catch (SocketException ex)
-            {
-                Console.WriteLine($"Failed to connect to master: {ex.Message}");
-                Console.WriteLine($"Socket error code: {ex.SocketErrorCode}");
 
-                if (ex.SocketErrorCode == SocketError.HostNotFound)
+            private async Task ReceiveRdbFileAsync(Socket socket)
+            {
+                try
                 {
-                    Console.WriteLine($"Host '{masterHost}' could not be resolved. Please check the hostname.");
-                    Console.WriteLine("If running locally, try using 'localhost' or '127.0.0.1' instead.");
+                    byte[] buffer = new byte[1024];
+                    int totalBytes = 0;
+
+                    int bytesRead = await socket.ReceiveAsync(buffer, SocketFlags.None);
+                    string sizeHeader = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+
+                    Console.WriteLine($"[DEBUG] RDB size header: {sizeHeader.Replace("\r\n", "\\r\\n")}");
+
+                    var lines = sizeHeader.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    if (lines.Length > 0 && lines[0].StartsWith("$"))
+                    {
+                        if (int.TryParse(lines[0].Substring(1), out int rdbSize))
+                        {
+                            Console.WriteLine($"[DEBUG] RDB size: {rdbSize} bytes");
+
+                            int headerLength = lines[0].Length + 2;
+                            int rdbBytesAlreadyRead = bytesRead - headerLength;
+
+                            Console.WriteLine($"[DEBUG] Already read {rdbBytesAlreadyRead} RDB bytes");
+
+                            while (rdbBytesAlreadyRead < rdbSize)
+                            {
+                                int remaining = rdbSize - rdbBytesAlreadyRead;
+                                int toRead = Math.Min(remaining, buffer.Length);
+
+                                int moreBytes = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, 0, toRead), SocketFlags.None);
+                                rdbBytesAlreadyRead += moreBytes;
+
+                                Console.WriteLine($"[DEBUG] Read {moreBytes} more RDB bytes, total: {rdbBytesAlreadyRead}/{rdbSize}");
+                            }
+
+                            Console.WriteLine($"[DEBUG] RDB file completely received: {rdbSize} bytes");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Error receiving RDB: {ex.Message}");
+                    throw;
+                }
+            }
+
+            private async Task ListenToMasterAsync()
+            {
+                Console.WriteLine("[DEBUG] Starting to listen to master commands...");
+
+                try
+                {
+                    if (_masterConnection == null)
+                    {
+                        Console.WriteLine("[ERROR] Master connection is null!");
+                        return;
+                    }
+
+                    while (_masterConnection.IsConnected)
+                    {
+                        var command = await _masterConnection.ReadCommandAsync();
+
+                        if (command == null || command.Count == 0)
+                        {
+                            Console.WriteLine("[DEBUG] No command received, master disconnected");
+                            break;
+                        }
+
+                        Console.WriteLine($"[DEBUG] Received command from master: {string.Join(" ", command)}");
+
+                        var context = CommandContext.FromReplica(_masterSocket);
+                        var processor = new CommandProcessor(true);
+                        await processor.ProcessCommandAsync(command, context);
+
+                        Console.WriteLine($"[DEBUG] Processed command from master: {string.Join(" ", command)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ERROR] Error in ListenToMasterAsync: {ex.Message}");
+                    Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 }
 
-                return false;
+                Console.WriteLine("[DEBUG] Stopped listening to master");
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to start replica: {ex.Message}");
-                return false;
-            }
-        }
 
-        private async Task SendResponseAsync(string response, Socket socket)
-        {
-            byte[] responseBytes = Encoding.UTF8.GetBytes(response);
-            await socket.SendAsync(new ArraySegment<byte>(responseBytes), SocketFlags.None);
+            private async Task SendResponseAsync(string response, Socket socket)
+            {
+                byte[] responseBytes = Encoding.UTF8.GetBytes(response);
+                await socket.SendAsync(new ArraySegment<byte>(responseBytes), SocketFlags.None);
+            }
+
+            private async Task<string> ReceiveResponseAsync(Socket socket)
+            {
+                byte[] buffer = new byte[1024];
+                int bytesReceived = await socket.ReceiveAsync(buffer, SocketFlags.None);
+                return Encoding.UTF8.GetString(buffer, 0, bytesReceived);
+            }
+
         }
     }
-}

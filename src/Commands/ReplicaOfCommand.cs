@@ -9,7 +9,7 @@ namespace codecrafters_redis.src.Commands
 {
     public class ReplicaOfCommand : IRedisCommand
     {
-        public Task<string> ExecuteAsync(List<string> args)
+        public Task<string> ExecuteAsync(List<string> args, CommandContext context)
         {
             if (args.Count < 2)
                 return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'replicaof' command"));

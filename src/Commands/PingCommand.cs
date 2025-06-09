@@ -9,7 +9,7 @@ namespace codecrafters_redis.src.Commands
 {
     public class PingCommand : IRedisCommand
     {
-        public Task<string> ExecuteAsync(List<string> args)
+        public Task<string> ExecuteAsync(List<string> args, CommandContext context)
         {
             return Task.FromResult(RespFormatter.SimpleString("PONG"));
         }

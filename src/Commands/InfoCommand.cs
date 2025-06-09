@@ -16,7 +16,7 @@ namespace codecrafters_redis.src.Commands
             _isReplica = isReplica;
         }
 
-        public Task<string> ExecuteAsync(List<string> args)
+        public Task<string> ExecuteAsync(List<string> args, CommandContext context)
         {
             if (args.Count < 1)
                 return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'info' command"));
