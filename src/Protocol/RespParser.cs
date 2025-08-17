@@ -36,6 +36,13 @@ namespace codecrafters_redis.src.Protocol
                 return true;
             }
 
+            else if (firstLineString.StartsWith("+"))
+            {
+                string value = firstLineString.Substring(1);
+                commands.Add(value);
+                return true;
+            }
+
             return false;
         }
 

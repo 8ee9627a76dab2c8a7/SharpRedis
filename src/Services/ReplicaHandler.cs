@@ -1,11 +1,6 @@
 ﻿using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Protocol;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace codecrafters_redis.src.Services
 {
@@ -13,36 +8,65 @@ namespace codecrafters_redis.src.Services
     {
         private readonly CommandProcessor _commandProcessor;
         private readonly RedisConnection _connection;
+        private readonly CommandContextFactory _factory;
+        private volatile bool _disposed = false;
+        private readonly IServiceProvider? _serviceProvider;
 
-        public ReplicaHandler(bool isReplica, RedisConnection connection, SimpleEventBus eventBus)
+        public ReplicaHandler(bool isReplica, RedisConnection connection, SimpleEventBus eventBus, IServiceProvider? serviceProvider)
         {
-            Console.WriteLine($"[TRACE] ReplicaHandler created with connection to: {connection.Socket.RemoteEndPoint}");
-            _commandProcessor = new CommandProcessor(isReplica, eventBus);
+            Console.WriteLine($"[TRACE] ReplicaHandler created with connection to: {connection.ConnectionId}");
+            _serviceProvider = serviceProvider;
+            _commandProcessor = new CommandProcessor(isReplica, eventBus, _serviceProvider);
+            _factory = new CommandContextFactory();
             _connection = connection;
+            
         }
 
-        public async Task ProcessReplicaAsync()
+        public bool IsConnected => !_disposed && _connection.IsConnected;
+
+        public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
         {
-            var context = CommandContext.FromReplica(_connection.Socket);
+            var context = _factory.CreateClientContext(_connection);
             Console.WriteLine($"[DEBUG] Context replica: {context.IsFromClient}");
 
             try
             {
-                // Attendre que la connexion se ferme naturellement
-                while (_connection.IsConnected)
+                while (!cancellationToken.IsCancellationRequested && _connection.IsConnected)
                 {
-                    await Task.Delay(1000); // Simple keep-alive
+                    var command = await _connection.ReadCommandAsync(cancellationToken);
+
+                    if (command == null || command.Count == 0)
+                    {
+                        Console.WriteLine("[DEBUG] No command from master, connection likely closed");
+                        break;
+                    }
+
+                    Console.WriteLine($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
+
+                    var response = await _commandProcessor.ProcessCommandAsync(command, context, cancellationToken);
+
+                    Console.WriteLine($"[DEBUG] Replica processed command: {string.Join(" ", command)}");
                 }
+
+                return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                Console.WriteLine($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
+                return false;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] ReplicaHandler error: {ex.Message}");
+                return false;
             }
-
-            Console.WriteLine($"[DEBUG] ReplicaHandler disconnected: {_connection.Socket.RemoteEndPoint}");
+            finally
+            {
+                Console.WriteLine($"[DEBUG] ReplicaHandler disconnected: {_connection.ConnectionId}");
+            }
         }
 
-        public async Task PropagateCommandAsync(string command, List<string> args)
+        public async Task PropagateCommandAsync(string command, List<string> args, CancellationToken cancellationToken)
         {
             Console.WriteLine($"[DEBUG] PropagateCommandAsync called: {command} {string.Join(" ", args)}");
 
@@ -51,11 +75,15 @@ namespace codecrafters_redis.src.Services
 
             Console.WriteLine($"[DEBUG] RESP command: {respCommand}");
             Console.WriteLine($"[DEBUG] Connection IsConnected: {_connection.IsConnected}");
-            Console.WriteLine($"[TRACE] Propagating to: {_connection.Socket.RemoteEndPoint}");
+            Console.WriteLine($"[TRACE] Propagating to: {_connection.ConnectionId}");
 
             try
             {
-                await _connection.WriteResponseAsync(respCommand);
+                await _connection.WriteResponseAsync(respCommand, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                Console.WriteLine($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
             }
             catch (ObjectDisposedException)
             {
@@ -64,6 +92,23 @@ namespace codecrafters_redis.src.Services
             }
 
             Console.WriteLine($"[DEBUG] Command sent to replica");
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+
+            Console.WriteLine($"[DEBUG] Disposing ReplicaHandler {_connection.ConnectionId}");
+
+            try
+            {
+                _connection?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Error disposing ReplicaHandler: {ex.Message}");
+            }
         }
     }
 }

@@ -7,7 +7,7 @@ namespace codecrafters_redis.src.Services
     {
         private const string BASE64_RDB = "UkVESVMwMDEx+glyZWRpcy12ZXIFNy4yLjD6CnJlZGlzLWJpdHPAQPoFY3RpbWXCbQi8ZfoIdXNlZC1tZW3CsMQQAPoIYW9mLWJhc2XAAP/wbjv+wP9aog==";
 
-        public async Task SendRdbFileAsync(RedisConnection socket)
+        public async Task SendRdbFileAsync(RedisConnection socket, CancellationToken cancellationToken)
         {
             byte[] rdbBytes = Convert.FromBase64String(BASE64_RDB);
 

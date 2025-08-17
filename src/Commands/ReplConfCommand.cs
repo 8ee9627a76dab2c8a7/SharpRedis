@@ -1,5 +1,4 @@
-﻿
-using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Protocol;
 
 namespace codecrafters_redis.src.Commands
 {

@@ -1,51 +1,78 @@
 ﻿using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Protocol;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace codecrafters_redis.src.Services
+namespace codecrafters_redis.src.Services;
+
+public class CommandProcessor
 {
-    public class CommandProcessor
+    private readonly bool _isReplica;
+    private readonly CacheService _cacheService;
+    private readonly Dictionary<string, IRedisCommand> _commands;
+    private readonly IServiceProvider? _serviceProvider;
+
+    public CommandProcessor(bool isReplica, 
+                        SimpleEventBus? eventBus = null, 
+                        IServiceProvider serviceProvider = null)
     {
-        private readonly bool _isReplica;
-        private readonly CacheService _cacheService;
-        private readonly Dictionary<string, IRedisCommand> _commands;
-
-        public CommandProcessor(bool isReplica, SimpleEventBus? eventBus = null)
+        _isReplica = isReplica;
+        _serviceProvider = serviceProvider;
+        _commands = new Dictionary<string, IRedisCommand>
         {
-            _isReplica = isReplica;
+            { "ECHO", new EchoCommand() },
+            { "GET", new GetCommand() },
+            { "SET", new SetCommand(eventBus) },
+            { "INFO", new InfoCommand(_isReplica) },
+            { "REPLICAOF", new ReplicaOfCommand() },
+            { "REPLCONF", new ReplConfCommand() },
+            { "PSYNC", new PsyncCommand() }
+        };
+    }
 
-            // Register all commands
-            _commands = new Dictionary<string, IRedisCommand>
-            {
-                { "PING", new PingCommand() },
-                { "ECHO", new EchoCommand() },
-                { "GET", new GetCommand() },
-                { "SET", new SetCommand(eventBus) },
-                { "INFO", new InfoCommand(_isReplica) },
-                { "REPLICAOF", new ReplicaOfCommand() },
-                { "REPLCONF", new ReplConfCommand() },
-                { "PSYNC", new PsyncCommand() }
-            };
+    public async Task<string> ProcessCommandAsync(List<string> args, CommandContext context, CancellationToken cancellationToken)
+    {
+        if (args.Count == 0)
+            return RespFormatter.Error("ERR empty command");
+
+        var commandName = args[0].ToUpper();
+
+        if (commandName == "PING" && _serviceProvider != null)
+        {
+            return  await ProcessNewCommandAsync(commandName, args.Skip(1).ToList(), context, cancellationToken);
         }
 
-        public async Task<string> ProcessCommandAsync(List<string> args, CommandContext context)
+        if (_commands.TryGetValue(commandName, out var command))
         {
-            if (args.Count == 0)
-                return RespFormatter.Error("ERR empty command");
+            return await command.ExecuteAsync(args.Skip(1).ToList(), context);
+        }
 
-            var commandName = args[0].ToUpper();
+        return RespFormatter.Error("ERR unknown command");
+    }
 
-            if (_commands.TryGetValue(commandName, out var command))
+    private async Task<string> ProcessNewCommandAsync(string commandName, List<string> args, CommandContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var pingCommand = new PingCommand
             {
-                return await command.ExecuteAsync(args.Skip(1).ToList(), context);
+                Message = args.Count > 0 ? args[0] : null
+            };
+
+            var handler = _serviceProvider!.GetKeyedService<ICommandHandler<PingCommand>>("PING");
+            if (handler == null)
+            {
+                Console.WriteLine("[ERROR] PING handler not found in KeyedServices");
+                return RespFormatter.Error("ERR handler not found");
             }
 
-            return RespFormatter.Error("ERR unknown command");
+            Console.WriteLine($"[DEBUG] Using new Command Pattern for PING");
+            return await handler.HandleAsync(pingCommand);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[ERROR] New command system error: {ex.Message}");
+            return RespFormatter.Error($"ERR {ex.Message}");
         }
     }
 }

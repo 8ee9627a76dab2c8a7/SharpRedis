@@ -5,14 +5,10 @@ namespace codecrafters_redis.src.Services
 {
     public class CacheService
     {
-        // Singleton pattern avec thread safety
         private static readonly Lazy<CacheService> _instance = new Lazy<CacheService>(() => new CacheService());
         public static CacheService Instance => _instance.Value;
 
-        // Dictionary thread-safe pour le cache
         private readonly ConcurrentDictionary<string, CacheItem> _cache;
-
-        // Constructeur privé pour singleton
         private CacheService()
         {
             _cache = new ConcurrentDictionary<string, CacheItem>();
@@ -25,7 +21,6 @@ namespace codecrafters_redis.src.Services
 
             if (_cache.TryGetValue(key, out var item))
             {
-                // Vérifier l'expiration
                 if (item.ExpiresAt.HasValue && DateTime.UtcNow > item.ExpiresAt.Value)
                 {
                     Console.WriteLine($"[DEBUG] Key '{key}' expired, removing");

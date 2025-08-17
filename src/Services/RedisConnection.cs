@@ -1,34 +1,84 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Commands;
+using codecrafters_redis.src.Protocol;
+using codecrafters_redis.src.Transport;
 using System.Buffers;
 using System.IO.Pipelines;
-using System.Net.Sockets;
-using System.Text;
+using System.Net;
+using System.Reflection.PortableExecutable;
 
 public class RedisConnection : IDisposable
 {
-    
-    private readonly RespParser _respParser;
-    
+    private readonly SocketTransport _transport;
+    private readonly RespReader _respReader;
+    private readonly RespWriter _respWriter;
+    private readonly string _connectionId;
+    private volatile bool _disposed = false;
 
-    public RedisConnection(Socket socket)
+    public string ConnectionId => _connectionId;
+    public bool IsConnected => _transport.IsConnected && !_disposed;
+    public EndPoint? GetRemoteEndPoint() => _transport.RemoteEndPoint;
+
+    public RedisConnection(SocketTransport transport)
     {
-        _respParser = new RespParser();
+        _transport = transport;
+        _connectionId = Guid.NewGuid().ToString("N")[..8];
+        _respReader = new RespReader(_transport.ReceiveReader, _connectionId);
+        _respWriter = new RespWriter(_transport.SendWriter, _connectionId);
     }
 
-
-    
-
-    public async Task WriteResponseAsync(string response)
+    public async Task<List<string>?> ReadCommandAsync(CancellationToken cancellationToken)
     {
-        //ThrowIfDisposed();
-        Console.WriteLine("[DEBUG] WriteResponseAsync - Send back ...");
-        byte[] responseBytes = Encoding.UTF8.GetBytes(response);
-        await _socket.SendAsync(new ArraySegment<byte>(responseBytes), SocketFlags.None);
+        Console.WriteLine($"[DEBUG] {_connectionId} - Starting ReadCommandAsync");
+        var result = await _respReader.ReadCommandAsync();
+        Console.WriteLine($"[DEBUG] {_connectionId} - ReadCommandAsync result: {result?.Count ?? 0} items");
+        return result;
     }
 
-    
+    public async Task<List<List<string>>> ReadAllAvailableCommandsAsync()
+    {
+        return await _respReader.ReadAllAvailableCommandsAsync();
+    }
 
-    
+    public async Task WriteResponseAsync(string response, CancellationToken cancellationToken)
+    {
+        if (_disposed) return;
+        await _respWriter.WriteResponseAsync(response);
+    }
 
-    
+    public async Task SendRawDataAsync(byte[] data)
+    {
+        if (_disposed) return;
+        await _transport.SendWriter.WriteAsync(data);
+        await _transport.SendWriter.FlushAsync();
+    }
+
+    public async Task<byte[]> ReceiveRawDataAsync()
+    {
+        if (_disposed) return new byte[0];
+        ReadResult reader = await _transport.ReceiveReader.ReadAsync();
+        var buffer = reader.Buffer;
+        if (buffer.Length > 0)
+        {
+            byte[] data = buffer.ToArray();
+            _transport.ReceiveReader.AdvanceTo(buffer.End);
+            return data;
+        }
+        return new byte[0];
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        Console.WriteLine($"[DEBUG] Disposing connection {_connectionId}");
+        try
+        {
+            _transport?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[ERROR] Error disposing connection {_connectionId}: {ex.Message}");
+        }
+    }
 }

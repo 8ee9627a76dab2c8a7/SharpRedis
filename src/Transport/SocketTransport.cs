@@ -1,40 +1,37 @@
-﻿using codecrafters_redis.src.Protocol;
-using System;
-using System.Buffers;
-using System.Collections.Generic;
+﻿using System.Buffers;
 using System.IO.Pipelines;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
-using System.Threading.Tasks;
-using static System.Net.Mime.MediaTypeNames;
 
 namespace codecrafters_redis.src.Transport
 {
-    public class SocketTransport
+    public class SocketTransport : IDisposable
     {
         private readonly Socket _socket;
-        private readonly Pipe _pipe;
+        private readonly Pipe _receivePipe;
+        private readonly Pipe _sendPipe;
         private readonly CancellationTokenSource _cancellationTokenSource = new();
 
         private volatile bool _disposed = false;
-
-        private Task? _backgroundTask;
+        private Task? _receiveTask;
+        private Task? _sendTask;
 
         public EndPoint? LocalEndPoint { get; }
         public EndPoint? RemoteEndPoint { get; }
 
-        public PipeWriter Input => _pipe.Writer;
-        public PipeReader Output => _pipe.Reader;
+        public PipeWriter ReceiveWriter => _receivePipe.Writer;
+        public PipeReader ReceiveReader => _receivePipe.Reader;
+
+        public PipeWriter SendWriter => _sendPipe.Writer;
+        public PipeReader SendReader => _sendPipe.Reader;
 
         public bool IsConnected => _socket?.Connected == true;
-        public Socket Socket => _socket;
 
-        public SocketTransport(Socket socket) 
+        public SocketTransport(Socket socket)
         {
             _socket = socket;
-            _pipe = new Pipe();
+            _receivePipe = new Pipe();
+            _sendPipe = new Pipe();
             LocalEndPoint = _socket.LocalEndPoint;
             RemoteEndPoint = _socket.RemoteEndPoint;
         }
@@ -47,15 +44,70 @@ namespace codecrafters_redis.src.Transport
             {
                 while (!_cancellationTokenSource.Token.IsCancellationRequested)
                 {
-                    Memory<byte> memory = Input.GetMemory(minimumBufferSize);
-                    int bytesRead = await _socket.ReceiveAsync(memory, SocketFlags.None);
+                    Memory<byte> memory = ReceiveWriter.GetMemory(minimumBufferSize);
+                    int bytesRead = await _socket.ReceiveAsync(memory, SocketFlags.None, _cancellationTokenSource.Token);
+
                     if (bytesRead == 0)
                     {
+                        Console.WriteLine("[DEBUG] Socket closed by remote");
                         break;
                     }
-                    Input.Advance(bytesRead);
 
-                    FlushResult result = await Input.FlushAsync();
+                    ReceiveWriter.Advance(bytesRead);
+                    FlushResult result = await ReceiveWriter.FlushAsync(_cancellationTokenSource.Token);
+
+                    if (result.IsCompleted)
+                    {
+                        Console.WriteLine("[DEBUG] Receive pipe completed");
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                Console.WriteLine("[DEBUG] Receive operation cancelled");
+            }
+            catch (SocketException ex)
+            {
+                Console.WriteLine($"[ERROR] Receive SocketException: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Receive Exception: {ex}");
+            }
+            finally
+            {
+                await ReceiveWriter.CompleteAsync();
+            }
+        }
+
+        private async Task DoSend()
+        {
+            try
+            {
+                while (!_cancellationTokenSource.Token.IsCancellationRequested)
+                {
+                    ReadResult result = await SendReader.ReadAsync(_cancellationTokenSource.Token);
+
+                    if (result.IsCompleted && result.Buffer.IsEmpty)
+                    {
+                        Console.WriteLine("[DEBUG] Send pipe completed");
+                        break;
+                    }
+
+                    ReadOnlySequence<byte> buffer = result.Buffer;
+
+                    if (!buffer.IsEmpty)
+                    {
+                        Console.WriteLine($"[DEBUG] Sending {buffer.Length} bytes");
+
+                        foreach (var segment in buffer)
+                        {
+                            await _socket.SendAsync(segment, SocketFlags.None, _cancellationTokenSource.Token);
+                        }
+                    }
+
+                    SendReader.AdvanceTo(buffer.End);
 
                     if (result.IsCompleted)
                     {
@@ -65,50 +117,26 @@ namespace codecrafters_redis.src.Transport
             }
             catch (OperationCanceledException)
             {
+                Console.WriteLine("[DEBUG] Send operation cancelled");
             }
             catch (SocketException ex)
             {
-                Console.WriteLine($"SocketException: {ex.Message}");
+                Console.WriteLine($"[ERROR] Send SocketException: {ex.Message}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Exception: {ex.Message}");
+                Console.WriteLine($"[ERROR] Send Exception: {ex}");
             }
             finally
             {
-                await Input.CompleteAsync();
+                SendReader.Complete();
             }
         }
 
-        public async Task<List<string>> DoSend()
+        public void Start()
         {
-            Console.WriteLine("[DEBUG] ReadCommandAsync - Starting");
-            //ThrowIfDisposed();
-            ReadResult result = await _pipe.Reader.ReadAsync();
-            Console.WriteLine($"[DEBUG] ReadCommandAsync - Got {result.Buffer.Length} bytes");
-            ReadOnlySequence<byte> buffer = result.Buffer;
-
-            var bytes = buffer.ToArray();
-            var content = System.Text.Encoding.UTF8.GetString(bytes);
-            Console.WriteLine($"[DEBUG] Raw content: {content}");
-            Console.WriteLine($"[DEBUG] Raw bytes: {string.Join(" ", bytes.Select(b => b.ToString("X2")))}");
-
-            if (_respParser.TryParseRESP(ref buffer, out var command))
-            {
-                Console.WriteLine($"[DEBUG] ReadCommandAsync - Parsed command: {string.Join(" ", command)}");
-                _pipe.Reader.AdvanceTo(buffer.Start, buffer.End);
-                return command;
-            }
-
-            _pipe.Reader.AdvanceTo(buffer.Start);
-            Console.WriteLine("[DEBUG] ReadCommandAsync - No complete command, waiting more...");
-            throw new InvalidOperationException("No complete command available");
-        }
-
-        private void ThrowIfDisposed()
-        {
-            if (_disposed)
-                throw new ObjectDisposedException(nameof(SocketTransport));
+            _receiveTask = Task.Run(DoReceive);
+            _sendTask = Task.Run(DoSend);
         }
 
         public void Dispose()
@@ -116,11 +144,15 @@ namespace codecrafters_redis.src.Transport
             if (_disposed) return;
             _disposed = true;
 
+            Console.WriteLine("[DEBUG] Disposing SocketTransport");
+
             try { _cancellationTokenSource.Cancel(); } catch { }
 
-            try { _backgroundTask?.Wait(TimeSpan.FromSeconds(2)); } catch { }
+            try { _receiveTask?.Wait(TimeSpan.FromSeconds(2)); } catch { }
+            try { _sendTask?.Wait(TimeSpan.FromSeconds(2)); } catch { }
 
-            try { _pipe?.Writer.Complete(); _pipe?.Reader.Complete(); } catch { }
+            try { _receivePipe?.Writer.Complete(); _receivePipe?.Reader.Complete(); } catch { }
+            try { _sendPipe?.Writer.Complete(); _sendPipe?.Reader.Complete(); } catch { }
             try { _socket?.Shutdown(SocketShutdown.Both); } catch { }
             try { _socket?.Dispose(); _cancellationTokenSource?.Dispose(); } catch { }
 
