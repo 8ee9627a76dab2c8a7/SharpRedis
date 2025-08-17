@@ -16,5 +16,6 @@ var host = Host.CreateDefaultBuilder(args)
     })
     .Build();
 
-var redisServer = host.Services.GetRequiredService<RedisServer>();
+var serviceProvider = host.Services;
+var redisServer = new RedisServer(serviceProvider.GetRequiredService<RedisConfiguration>(), serviceProvider);
 await redisServer.Start();

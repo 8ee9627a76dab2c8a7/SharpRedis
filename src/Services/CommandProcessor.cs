@@ -14,7 +14,7 @@ public class CommandProcessor
 
     public CommandProcessor(bool isReplica, 
                         SimpleEventBus? eventBus = null, 
-                        IServiceProvider serviceProvider = null)
+                        IServiceProvider? serviceProvider = null)
     {
         _isReplica = isReplica;
         _serviceProvider = serviceProvider;
@@ -35,7 +35,12 @@ public class CommandProcessor
         if (args.Count == 0)
             return RespFormatter.Error("ERR empty command");
 
+
         var commandName = args[0].ToUpper();
+
+        Console.WriteLine($"[DEBUG] ProcessCommandAsync called with command: {commandName}");
+        Console.WriteLine($"[DEBUG] ServiceProvider is null: {_serviceProvider == null}");
+        Console.WriteLine($"[DEBUG] Checking PING condition: {commandName == "PING"} && {_serviceProvider != null}");
 
         if (commandName == "PING" && _serviceProvider != null)
         {

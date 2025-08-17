@@ -14,6 +14,7 @@ public class CommandProcessor : ICommandProcessor
         ILogger<CommandProcessor> logger)
     {
         _serviceProvider = serviceProvider;
+        Console.WriteLine($"[DEBUG] CommandProcessor constructor - ServiceProvider is null: {serviceProvider == null}");
         _logger = logger;
     }
 

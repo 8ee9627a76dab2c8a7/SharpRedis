@@ -1,10 +1,8 @@
-﻿using codecrafters_redis.src.Commands;
-using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Protocol;
 using codecrafters_redis.src.Transport;
 using System.Buffers;
 using System.IO.Pipelines;
 using System.Net;
-using System.Reflection.PortableExecutable;
 
 public class RedisConnection : IDisposable
 {

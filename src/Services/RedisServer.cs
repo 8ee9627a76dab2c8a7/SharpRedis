@@ -170,7 +170,7 @@ public class RedisServer
                 transport.Start();
 
                 var connection = new RedisConnection(transport);
-                var clientHandler = new ClientHandler(_config.IsReplica, _eventBus);
+                var clientHandler = new ClientHandler(_config.IsReplica, _eventBus, _serviceProvider);
 
                 var handlerTask = clientHandler.ProcessSingleCommandAsync(connection, cancellationToken);
                 var connectionTask = new ConnectionTask(connection, handlerTask);

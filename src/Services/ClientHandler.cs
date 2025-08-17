@@ -15,6 +15,7 @@ namespace codecrafters_redis.src.Services
         public ClientHandler(bool isReplica, SimpleEventBus eventBus, IServiceProvider? serviceProvider = null)
         {
             _serviceProvider = serviceProvider;
+            Console.WriteLine($"[DEBUG] RedisServer constructor - ServiceProvider is null: {serviceProvider == null}");
             _commandProcessor = new CommandProcessor(isReplica, eventBus, _serviceProvider);
             _rdbService = new RdbService();
             _factory = new CommandContextFactory();
