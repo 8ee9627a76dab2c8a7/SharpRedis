@@ -7,14 +7,10 @@ using System.Threading.Tasks;
 
 namespace codecrafters_redis.src.Commands
 {
-    public class EchoCommand : IRedisCommand
+    public class EchoCommand : ICommand
     {
-        public Task<string> ExecuteAsync(List<string> args, CommandContext context)
-        {
-            if (args.Count < 1)
-                return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'echo' command"));
-
-            return Task.FromResult(RespFormatter.BulkString(args[0]));
-        }
+        public static string Name => "ECHO";
+        public string CommandType => "ECHO";
+        public string Message { get; set; } = string.Empty;
     }
 }

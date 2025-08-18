@@ -20,7 +20,6 @@ public class CommandProcessor
         _serviceProvider = serviceProvider;
         _commands = new Dictionary<string, IRedisCommand>
         {
-            { "ECHO", new EchoCommand() },
             { "GET", new GetCommand() },
             { "INFO", new InfoCommand(_isReplica) },
             { "REPLICAOF", new ReplicaOfCommand() },
@@ -28,6 +27,11 @@ public class CommandProcessor
             { "PSYNC", new PsyncCommand() }
         };
     }
+
+    private static readonly HashSet<string> NewSystemCommands = new()
+    {
+        "PING", "SET", "ECHO"
+    };
 
     public async Task<string> ProcessCommandAsync(List<string> args, CommandContext context, CancellationToken cancellationToken)
     {
@@ -41,13 +45,16 @@ public class CommandProcessor
         Console.WriteLine($"[DEBUG] ServiceProvider is null: {_serviceProvider == null}");
         Console.WriteLine($"[DEBUG] Checking PING condition: {commandName == "PING"} && {_serviceProvider != null}");
 
-        if ((commandName == "PING" || commandName == "SET") && _serviceProvider != null)
+        if (NewSystemCommands.Contains(commandName) && _serviceProvider != null)
         {
             return await ProcessNewCommandAsync(commandName, args.Skip(1).ToList(), context, cancellationToken);
         }
 
+        Console.WriteLine($"[DEBUG] Trying old system for: {commandName}");
+
         if (_commands.TryGetValue(commandName, out var command))
         {
+            Console.WriteLine($"[DEBUG] Using old system for: {commandName}");
             return await command.ExecuteAsync(args.Skip(1).ToList(), context);
         }
 
@@ -88,8 +95,25 @@ public class CommandProcessor
                 Console.WriteLine($"[DEBUG] Using new Command Pattern for SET");
                 return await setHandler.HandleAsync(setCommand);
             }
+            else if (commandName == "ECHO")
+            {
+                var echoCommand = new EchoCommand
+                {
+                    Message = args.Count > 0 ? args[0] : ""
+                };
 
-            return RespFormatter.Error("ERR command not implemented in new system");
+                var echoHandler = _serviceProvider!.GetKeyedService<ICommandHandler<EchoCommand>>("ECHO");
+                if (echoHandler == null)
+                    return RespFormatter.Error("ERR ECHO handler not found");
+
+                Console.WriteLine($"[DEBUG] Using new Command Pattern for ECHO");
+                return await echoHandler.HandleAsync(echoCommand);
+            }
+            else
+            {
+                return RespFormatter.Error("ERR command not implemented in new system");
+            }
+
         }
         catch (Exception ex)
         {
