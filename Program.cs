@@ -13,6 +13,9 @@ var host = Host.CreateDefaultBuilder(args)
 
         services.AddKeyedScoped<ICommand, PingCommand>(PingCommand.Name);
         services.AddKeyedScoped<ICommandHandler<PingCommand>, PingCommandHandler>("PING");
+
+        services.AddKeyedScoped<ICommand, SetCommand>(SetCommand.Name);
+        services.AddKeyedScoped<ICommandHandler<SetCommand>, SetCommandHandler>("SET");
     })
     .Build();
 

@@ -22,7 +22,6 @@ public class CommandProcessor
         {
             { "ECHO", new EchoCommand() },
             { "GET", new GetCommand() },
-            { "SET", new SetCommand(eventBus) },
             { "INFO", new InfoCommand(_isReplica) },
             { "REPLICAOF", new ReplicaOfCommand() },
             { "REPLCONF", new ReplConfCommand() },
@@ -42,9 +41,9 @@ public class CommandProcessor
         Console.WriteLine($"[DEBUG] ServiceProvider is null: {_serviceProvider == null}");
         Console.WriteLine($"[DEBUG] Checking PING condition: {commandName == "PING"} && {_serviceProvider != null}");
 
-        if (commandName == "PING" && _serviceProvider != null)
+        if ((commandName == "PING" || commandName == "SET") && _serviceProvider != null)
         {
-            return  await ProcessNewCommandAsync(commandName, args.Skip(1).ToList(), context, cancellationToken);
+            return await ProcessNewCommandAsync(commandName, args.Skip(1).ToList(), context, cancellationToken);
         }
 
         if (_commands.TryGetValue(commandName, out var command))
@@ -59,25 +58,57 @@ public class CommandProcessor
     {
         try
         {
-            var pingCommand = new PingCommand
+            if (commandName == "PING")
             {
-                Message = args.Count > 0 ? args[0] : null
-            };
+                var pingCommand = new PingCommand
+                {
+                    Message = args.Count > 0 ? args[0] : null
+                };
+                var pingHandler = _serviceProvider!.GetKeyedService<ICommandHandler<PingCommand>>("PING");
+                if (pingHandler == null)
+                    return RespFormatter.Error("ERR PING handler not found");
 
-            var handler = _serviceProvider!.GetKeyedService<ICommandHandler<PingCommand>>("PING");
-            if (handler == null)
+                Console.WriteLine($"[DEBUG] Using new Command Pattern for PING");
+                return await pingHandler.HandleAsync(pingCommand);
+            }
+            else if (commandName == "SET")
             {
-                Console.WriteLine("[ERROR] PING handler not found in KeyedServices");
-                return RespFormatter.Error("ERR handler not found");
+                // ✅ AJOUTER la logique SET
+                var setCommand = new SetCommand
+                {
+                    Key = args.Count > 0 ? args[0] : "",
+                    Value = args.Count > 1 ? args[1] : "",
+                    ExpiryMs = ParseExpiry(args),
+                    Context = context
+                };
+
+                var setHandler = _serviceProvider!.GetKeyedService<ICommandHandler<SetCommand>>("SET");
+                if (setHandler == null)
+                    return RespFormatter.Error("ERR SET handler not found");
+
+                Console.WriteLine($"[DEBUG] Using new Command Pattern for SET");
+                return await setHandler.HandleAsync(setCommand);
             }
 
-            Console.WriteLine($"[DEBUG] Using new Command Pattern for PING");
-            return await handler.HandleAsync(pingCommand);
+            return RespFormatter.Error("ERR command not implemented in new system");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[ERROR] New command system error: {ex.Message}");
             return RespFormatter.Error($"ERR {ex.Message}");
         }
+    }
+
+    private static int? ParseExpiry(List<string> args)
+    {
+        for (int i = 0; i < args.Count - 1; i++)
+        {
+            if (args[i].Equals("PX", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(args[i + 1], out int milliseconds))
+            {
+                return milliseconds;
+            }
+        }
+        return null;
     }
 }
