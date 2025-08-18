@@ -1,9 +1,10 @@
-﻿using Microsoft.Extensions.Hosting;
-using codecrafters_redis.Services;
-using Microsoft.Extensions.DependencyInjection;
+﻿using codecrafters_redis.Services;
 using codecrafters_redis.src.Commands;
-using codecrafters_redis.src.Models;
 using codecrafters_redis.src.Commands.Handlers;
+using codecrafters_redis.src.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 var host = Host.CreateDefaultBuilder(args)
     .ConfigureServices((_, services) =>
@@ -20,6 +21,13 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddKeyedScoped<ICommandHandler<GetCommand>, GetCommandHandler>("GET");
         services.AddKeyedScoped<ICommand, SetCommand>(SetCommand.Name);
         services.AddKeyedScoped<ICommandHandler<SetCommand>, SetCommandHandler>("SET");
+
+        services.AddKeyedScoped<ICommandHandler<InfoCommand>>("INFO", (provider, key) =>
+        {
+            var config = provider.GetRequiredService<RedisConfiguration>();
+            var logger = provider.GetRequiredService<ILogger<InfoCommandHandler>>();
+            return new InfoCommandHandler(config.IsReplica, logger);
+        });
     })
     .Build();
 

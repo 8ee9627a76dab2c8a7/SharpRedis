@@ -20,7 +20,6 @@ public class CommandProcessor
         _serviceProvider = serviceProvider;
         _commands = new Dictionary<string, IRedisCommand>
         {
-            { "INFO", new InfoCommand(_isReplica) },
             { "REPLICAOF", new ReplicaOfCommand() },
             { "REPLCONF", new ReplConfCommand() },
             { "PSYNC", new PsyncCommand() }
@@ -121,6 +120,20 @@ public class CommandProcessor
 
                 Console.WriteLine($"[DEBUG] Using new Command Pattern for GET");
                 return await getHandler.HandleAsync(getCommand);
+            }
+            else if (commandName == "INFO")
+            {
+                var infoCommand = new InfoCommand
+                {
+                    Section = args.Count > 0 ? args[0] : ""
+                };
+
+                var infoHandler = _serviceProvider!.GetKeyedService<ICommandHandler<InfoCommand>>("INFO");
+                if (infoHandler == null)
+                    return RespFormatter.Error("ERR INFO handler not found");
+
+                Console.WriteLine($"[DEBUG] Using new Command Pattern for INFO");
+                return await infoHandler.HandleAsync(infoCommand);
             }
             else
             {
