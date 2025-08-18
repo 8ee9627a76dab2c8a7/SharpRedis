@@ -73,7 +73,6 @@ public class CommandProcessor
             }
             else if (commandName == "SET")
             {
-                // ✅ AJOUTER la logique SET
                 var setCommand = new SetCommand
                 {
                     Key = args.Count > 0 ? args[0] : "",
