@@ -11,9 +11,13 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton(new RedisConfiguration(args));
         services.AddSingleton<RedisServer>();
 
+        services.AddKeyedScoped<ICommand, EchoCommand>(EchoCommand.Name);
+        services.AddKeyedScoped<ICommandHandler<EchoCommand>, EchoCommandHandler>("ECHO");
         services.AddKeyedScoped<ICommand, PingCommand>(PingCommand.Name);
         services.AddKeyedScoped<ICommandHandler<PingCommand>, PingCommandHandler>("PING");
 
+        services.AddKeyedScoped<ICommand, GetCommand>(GetCommand.Name);
+        services.AddKeyedScoped<ICommandHandler<GetCommand>, GetCommandHandler>("GET");
         services.AddKeyedScoped<ICommand, SetCommand>(SetCommand.Name);
         services.AddKeyedScoped<ICommandHandler<SetCommand>, SetCommandHandler>("SET");
     })

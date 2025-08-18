@@ -20,7 +20,6 @@ public class CommandProcessor
         _serviceProvider = serviceProvider;
         _commands = new Dictionary<string, IRedisCommand>
         {
-            { "GET", new GetCommand() },
             { "INFO", new InfoCommand(_isReplica) },
             { "REPLICAOF", new ReplicaOfCommand() },
             { "REPLCONF", new ReplConfCommand() },
@@ -30,7 +29,7 @@ public class CommandProcessor
 
     private static readonly HashSet<string> NewSystemCommands = new()
     {
-        "PING", "SET", "ECHO"
+        "PING", "SET", "ECHO", "GET", "INFO"
     };
 
     public async Task<string> ProcessCommandAsync(List<string> args, CommandContext context, CancellationToken cancellationToken)
@@ -108,6 +107,20 @@ public class CommandProcessor
 
                 Console.WriteLine($"[DEBUG] Using new Command Pattern for ECHO");
                 return await echoHandler.HandleAsync(echoCommand);
+            }
+            else if (commandName == "GET")
+            {
+                var getCommand = new GetCommand
+                {
+                    Key = args.Count > 0 ? args[0] : ""
+                };
+
+                var getHandler = _serviceProvider!.GetKeyedService<ICommandHandler<GetCommand>>("GET");
+                if (getHandler == null)
+                    return RespFormatter.Error("ERR GET handler not found");
+
+                Console.WriteLine($"[DEBUG] Using new Command Pattern for GET");
+                return await getHandler.HandleAsync(getCommand);
             }
             else
             {
