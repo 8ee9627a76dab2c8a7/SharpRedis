@@ -6,12 +6,29 @@ public class ReplConfHandler : ICommandHandler<ReplConfCommand>
 {
     public Task<string> HandleAsync(ReplConfCommand command)
     {
+        string response = string.Empty;
+
         if (string.IsNullOrEmpty(command.SubCommand) || string.IsNullOrEmpty(command.Value))
         {
             return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'REPLCONF' command"));
         }
 
-        string response = RespFormatter.SimpleString("OK");
+        if (command.SubCommand.ToUpper() != "LISTENING-PORT" &&
+            command.SubCommand.ToUpper() != "CAPA" &&
+            command.SubCommand.ToUpper() != "GETACK" &&
+            command.SubCommand.ToUpper() != "PING")
+        {
+            return Task.FromResult(RespFormatter.Error($"ERR unknown subcommand or wrong number of arguments for '{command.SubCommand}'"));
+        }
+
+        if(command.SubCommand.ToUpper() == "GETACK" && command.Value == "*")
+        {
+            return Task.FromResult(RespFormatter.Array(["REPLCONF", "ACK", "0"]));
+        }
+        else
+        {
+            response = RespFormatter.SimpleString("OK");
+        }          
 
         return Task.FromResult(response);
     }
