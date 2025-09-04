@@ -1,25 +1,10 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿namespace codecrafters_redis.src.Commands;
 
-namespace codecrafters_redis.src.Commands
+public class ReplicaOfCommand : ICommand
 {
-    public class ReplicaOfCommand : IRedisCommand
-    {
-        public Task<string> ExecuteAsync(List<string> args, CommandContext context)
-        {
-            if (args.Count < 2)
-                return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'replicaof' command"));
+    public static string Name => "REPLICAOF";
+    public string CommandType => "REPLICAOF";
 
-            var masterHost = args[0];
-            var masterPort = args[1];
-
-            // Configure this server as a replica
-            string response = $"Replicaof {masterHost}:{masterPort}\r\n";
-
-            // send PING command
-            response += $"*1\r\n$4\r\nPING\r\n";
-
-            // We return a confirmation to the client
-            return Task.FromResult(response);
-        }
-    }
+    public string MasterHost { get; set; } = string.Empty;
+    public string MasterPort { get; set; } = string.Empty;
 }

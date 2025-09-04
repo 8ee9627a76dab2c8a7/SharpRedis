@@ -65,17 +65,13 @@ namespace codecrafters_redis.src.ReplicationManager
             {
                 try
                 {
-                    // ✅ FIX 1: Correction de l'appel PropagateCommandAsync
-                    // Assumer que evt.Args est List<string> et prendre tous sauf le premier
                     if (evt.Args != null && evt.Args.Count > 0)
                     {
-                        // Si evt.Args contient [command, arg1, arg2, ...] 
-                        var commandArgs = evt.Args.Skip(1).ToList(); // Prendre tout sauf le premier
+                        var commandArgs = evt.Args.Skip(1).ToList();
                         await replica.PropagateCommandAsync(evt.CommandName, commandArgs, cancellationToken);
                     }
                     else
                     {
-                        // Pas d'arguments
                         await replica.PropagateCommandAsync(evt.CommandName, new List<string>(), cancellationToken);
                     }
                 }
@@ -102,16 +98,12 @@ namespace codecrafters_redis.src.ReplicationManager
 
         public async Task CleanupDisconnectedReplicasAsync(CancellationToken cancellationToken = default)
         {
-            // ✅ FIX 2: Commenté temporairement en attendant IsConnected sur ReplicaHandler
             var disconnectedReplicas = new List<ReplicaHandler>();
-
-            // Méthode alternative : essayer de vérifier la connexion
             foreach (var replica in _connectedReplicas.ToList())
             {
                 try
                 {
-                    // Test simple : si on ne peut pas accéder à la property, considérer comme déconnecté
-                    if (replica != null) // Pour l'instant, juste vérifier null
+                    if (replica != null)
                     {
                         // TODO: Quand ReplicaHandler aura IsConnected, utiliser:
                         // if (!replica.IsConnected) disconnectedReplicas.Add(replica);

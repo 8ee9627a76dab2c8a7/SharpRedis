@@ -28,6 +28,15 @@ var host = Host.CreateDefaultBuilder(args)
             var logger = provider.GetRequiredService<ILogger<InfoCommandHandler>>();
             return new InfoCommandHandler(config.IsReplica, logger);
         });
+
+        services.AddKeyedScoped<ICommandHandler<ReplicaOfCommand>>("REPLICAOF", (provider, key) =>
+        {
+            var logger = provider.GetRequiredService<ILogger<ReplicaOfCommandHandler>>();
+            return new ReplicaOfCommandHandler(logger);
+        });
+
+        services.AddKeyedScoped<ICommandHandler<ReplConfCommand>, ReplConfHandler>("REPLCONF");
+        services.AddKeyedScoped<ICommandHandler<PsyncCommand>, PsyncCommandHandler>("PSYNC");
     })
     .Build();
 

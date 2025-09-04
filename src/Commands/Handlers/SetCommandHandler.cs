@@ -21,47 +21,47 @@ public class SetCommandHandler : ICommandHandler<SetCommand>
         _logger = logger;
     }
 
-    public Task<string> ExecuteAsync(List<string> args, CommandContext context)
-    {
-        if (args.Count < 2)
-            return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'set' command"));
+    //public Task<string> ExecuteAsync(List<string> args, CommandContext context)
+    //{
+    //    if (args.Count < 2)
+    //        return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'set' command"));
 
-        var key = args[0];
-        var value = args[1];
+    //    var key = args[0];
+    //    var value = args[1];
 
-        if (args.Count == 4 && args[2].ToLower() == "px" && int.TryParse(args[3], out int ttl))
-        {
-            CacheService.Instance.Set(key, value, ttl);
-        }
-        else
-        {
-            CacheService.Instance.Set(key, value);
-        }
+    //    if (args.Count == 4 && args[2].ToLower() == "px" && int.TryParse(args[3], out int ttl))
+    //    {
+    //        CacheService.Instance.Set(key, value, ttl);
+    //    }
+    //    else
+    //    {
+    //        CacheService.Instance.Set(key, value);
+    //    }
 
-        _logger.LogDebug($"[DEBUG] SetCommand - IsFromClient: {context.IsFromClient}");
+    //    _logger.LogDebug($"[DEBUG] SetCommand - IsFromClient: {context.IsFromClient}");
 
-        if (context.IsFromClient)
-        {
-            _logger.LogDebug($"[DEBUG] Publishing SET event for replication");
+    //    if (context.IsFromClient)
+    //    {
+    //        _logger.LogDebug($"[DEBUG] Publishing SET event for replication");
 
-            _eventBus.Publish(new CommandExecutedEvent
-            {
-                CommandName = "SET",
-                Args = args,
-                IsFromClient = context.IsFromClient
-            });
+    //        _eventBus.Publish(new CommandExecutedEvent
+    //        {
+    //            CommandName = "SET",
+    //            Args = args,
+    //            IsFromClient = context.IsFromClient
+    //        });
 
-            _logger.LogDebug("[DEBUG] Event published");
-            _logger.LogDebug($"Event SET {key} {value}");
+    //        _logger.LogDebug("[DEBUG] Event published");
+    //        _logger.LogDebug($"Event SET {key} {value}");
 
-            return Task.FromResult(RespFormatter.SimpleString("OK"));
-        }
-        else
-        {
-            _logger.LogDebug($"[DEBUG] SET from master, no response needed");
-            return Task.FromResult(RespFormatter.SimpleString(null));
-        }
-    }
+    //        return Task.FromResult(RespFormatter.SimpleString("OK"));
+    //    }
+    //    else
+    //    {
+    //        _logger.LogDebug($"[DEBUG] SET from master, no response needed");
+    //        return Task.FromResult(RespFormatter.SimpleString(null));
+    //    }
+    //}
 
     public Task<string> HandleAsync(SetCommand command)
     {
