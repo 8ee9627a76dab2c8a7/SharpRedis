@@ -8,7 +8,7 @@ namespace codecrafters_redis.src.Commands
 {
     public interface ICommandQueue
     {
-        Task EnqueueBatchAsync(List<CommandWithContext> commands, CancellationToken cancellationToken);
+        Task EnqueueBatchAsync(IEnumerable<CommandWithContext> commands, CancellationToken cancellationToken);
         Task<List<CommandWithContext>> DequeueBatchAsync(CancellationToken cancellationToken);
     }
 }

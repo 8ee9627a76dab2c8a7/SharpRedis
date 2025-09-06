@@ -233,16 +233,28 @@ namespace codecrafters_redis.Services
                         break;
                     }
 
-                    var commandBatch = allCommands.Select(cmd => new CommandWithContext
+                    foreach (var command in allCommands)
                     {
-                        Command = cmd,
-                        Connection = _masterConnection,
-                        IsFromClient = false
-                    }).ToList();
+                        Console.WriteLine($"[DEBUG] Master sent command: {command[0]} with args: [{string.Join(", ", command.Skip(1))}]");
 
-                    await _commandQueue.EnqueueBatchAsync(commandBatch, cancellationToken);
-
-                    Console.WriteLine($"[DEBUG] Enqueued {allCommands.Count} commands from master");
+                        if (command[0].ToUpper() == "REPLCONF" && command.Count >= 3 &&
+                            command[1].ToUpper() == "GETACK" && command[2] == "*")
+                        {
+                            Console.WriteLine("[DEBUG] Handling REPLCONF GETACK directly - bypassing queue");
+                            await SendResponseDirectlyToMaster("*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n");
+                        }
+                        else
+                        {
+                            var commandWithContext = new CommandWithContext
+                            {
+                                Command = command,
+                                Connection = _masterConnection,
+                                IsFromClient = false
+                            };
+                            await _commandQueue.EnqueueBatchAsync(new[] { commandWithContext }, cancellationToken);
+                            Console.WriteLine($"[DEBUG] Enqueued command {command[0]} to queue");
+                        }
+                    }
                 }
             }
             catch (Exception ex)
@@ -252,6 +264,21 @@ namespace codecrafters_redis.Services
             }
 
             Console.WriteLine("[DEBUG] Stopped listening to master");
+        }
+
+        private async Task SendResponseDirectlyToMaster(string response)
+        {
+            try
+            {
+                byte[] responseBytes = Encoding.UTF8.GetBytes(response);
+                await _masterTransport.SendWriter.WriteAsync(responseBytes);
+                await _masterTransport.SendWriter.FlushAsync();
+                Console.WriteLine($"[DEBUG] Sent REPLCONF ACK response to master: {response.Replace("\r\n", "\\r\\n")}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Failed to send response to master: {ex.Message}");
+            }
         }
 
     }

@@ -21,7 +21,7 @@ namespace codecrafters_redis.src.Services
             _channel = Channel.CreateUnbounded<CommandWithContext>();
         }
 
-        public async Task EnqueueBatchAsync(List<CommandWithContext> commands, 
+        public async Task EnqueueBatchAsync(IEnumerable<CommandWithContext> commands, 
                                             CancellationToken cancellationToken)
         {
             foreach (var command in commands)
