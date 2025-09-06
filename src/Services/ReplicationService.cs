@@ -139,69 +139,8 @@ namespace codecrafters_redis.Services
         {
             try
             {
-                byte[] buffer = await socket.ReceiveRawDataAsync();
-                string sizeHeader = Encoding.UTF8.GetString(buffer, 0, buffer.Length);
-
-                Console.WriteLine($"[DEBUG] Total bytes received: {buffer.Length}");
-                Console.WriteLine($"[DEBUG] Raw header: {sizeHeader.Replace("\r\n", "\\r\\n")}");
-
-                int headerEndIndex = sizeHeader.IndexOf("\r\n");
-                if (headerEndIndex == -1)
-                {
-                    Console.WriteLine("[ERROR] No \\r\\n found in header!");
-                    return;
-                }
-
-                string sizeLine = sizeHeader.Substring(0, headerEndIndex);
-                Console.WriteLine($"[DEBUG] Size line: '{sizeLine}'");
-
-                if (sizeLine.StartsWith("$") && int.TryParse(sizeLine.Substring(1), out int rdbSize))
-                {
-                    Console.WriteLine($"[DEBUG] RDB size: {rdbSize} bytes");
-
-                    int headerTotalLength = headerEndIndex + 2;
-                    int rdbBytesAlreadyRead = buffer.Length - headerTotalLength;
-
-                    Console.WriteLine($"[DEBUG] Header length: {headerTotalLength} bytes");
-                    Console.WriteLine($"[DEBUG] RDB bytes already read: {rdbBytesAlreadyRead}/{rdbSize}");
-
-                    if (rdbBytesAlreadyRead < 0)
-                    {
-                        Console.WriteLine("[ERROR] Negative RDB bytes - calculation error!");
-                        rdbBytesAlreadyRead = 0;
-                    }
-
-                    if (rdbBytesAlreadyRead >= rdbSize)
-                    {
-                        Console.WriteLine("[DEBUG] All RDB bytes received in first packet");
-                    }
-                    else
-                    {
-                        while (rdbBytesAlreadyRead < rdbSize)
-                        {
-                            int remaining = rdbSize - rdbBytesAlreadyRead;
-                            int toRead = Math.Min(remaining, buffer.Length);
-
-                            Console.WriteLine($"[DEBUG] Need to read {remaining} more bytes...");
-                            byte[] moreBytes = await socket.ReceiveRawDataAsync();
-
-                            if (moreBytes.Length == 0)
-                            {
-                                Console.WriteLine("[ERROR] Socket closed while reading RDB!");
-                                break;
-                            }
-
-                            rdbBytesAlreadyRead += moreBytes.Length;
-                            Console.WriteLine($"[DEBUG] Read {moreBytes.Length} more bytes, total: {rdbBytesAlreadyRead}/{rdbSize}");
-                        }
-                    }
-
-                    Console.WriteLine($"[DEBUG] RDB file completely received: {rdbSize} bytes");
-                }
-                else
-                {
-                    Console.WriteLine($"[ERROR] Invalid size line: '{sizeLine}'");
-                }
+                byte[] rdbData = await socket.ReceiveRdbFileAsync();
+                Console.WriteLine($"[DEBUG] RDB file received: {rdbData.Length} bytes");
             }
             catch (Exception ex)
             {

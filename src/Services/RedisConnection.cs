@@ -3,6 +3,7 @@ using codecrafters_redis.src.Transport;
 using System.Buffers;
 using System.IO.Pipelines;
 using System.Net;
+using System.Text;
 
 public class RedisConnection : IDisposable
 {
@@ -62,6 +63,29 @@ public class RedisConnection : IDisposable
             return data;
         }
         return new byte[0];
+    }
+
+    public async Task<byte[]> ReceiveRdbFileAsync()
+    {
+        ReadResult result = await _transport.ReceiveReader.ReadAsync();
+        var buffer = result.Buffer;
+
+        var allData = buffer.ToArray();
+
+        string dataString = Encoding.UTF8.GetString(allData);
+        int headerEnd = dataString.IndexOf("\r\n");
+        string sizeLine = dataString.Substring(0, headerEnd);
+        int rdbSize = int.Parse(sizeLine.Substring(1));
+
+        int totalRdbBytes = (headerEnd + 2) + rdbSize;
+
+        byte[] rdbData = new byte[rdbSize];
+        Array.Copy(allData, headerEnd + 2, rdbData, 0, rdbSize);
+
+        var consumed = buffer.GetPosition(totalRdbBytes);
+        _transport.ReceiveReader.AdvanceTo(consumed);
+
+        return rdbData;
     }
 
     public void Dispose()
