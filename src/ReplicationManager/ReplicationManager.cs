@@ -10,6 +10,8 @@ namespace codecrafters_redis.src.ReplicationManager
         private readonly SimpleEventBus _eventBus;
         private readonly CancellationTokenSource _cancellationTokenSource;
         private volatile bool _disposed = false;
+        public int ConnectedReplicasCount => _connectedReplicas.Count;
+        public bool IsDisposed => _disposed;
 
         public ReplicationManager(SimpleEventBus eventBus)
         {
@@ -166,8 +168,5 @@ namespace codecrafters_redis.src.ReplicationManager
                 _cancellationTokenSource.Dispose();
             }
         }
-
-        public int ConnectedReplicasCount => _connectedReplicas.Count;
-        public bool IsDisposed => _disposed;
     }
 }

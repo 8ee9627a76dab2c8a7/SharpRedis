@@ -2,6 +2,5 @@
 
 public interface ICommandFactory
 {
-    ICommand CreateCommand(string commandType, string[] args);
-    ICommand CreateCommand(string commandType, string[] args, CommandContext context);
+   object CreateCommand(string commandType, List<string> args, CommandContext context);
 }

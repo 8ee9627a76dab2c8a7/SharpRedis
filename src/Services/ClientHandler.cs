@@ -7,18 +7,17 @@ namespace codecrafters_redis.src.Services
 {
     public class ClientHandler
     {
-        private readonly CommandProcessor _commandProcessor;
+        private readonly IRedisCommandService _commandProcessor;
         private readonly RdbService _rdbService;
         private readonly CommandContextFactory _factory;
-        private readonly IServiceProvider? _serviceProvider;
 
-        public ClientHandler(bool isReplica, SimpleEventBus eventBus, IServiceProvider? serviceProvider = null)
+        public ClientHandler(IRedisCommandService commandProcessor,
+            RdbService rdbService,
+            CommandContextFactory factory)
         {
-            _serviceProvider = serviceProvider;
-            Console.WriteLine($"[DEBUG] RedisServer constructor - ServiceProvider is null: {serviceProvider == null}");
-            _commandProcessor = new CommandProcessor(isReplica, eventBus, _serviceProvider);
-            _rdbService = new RdbService();
-            _factory = new CommandContextFactory();
+            _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
+            _rdbService = rdbService ?? throw new ArgumentNullException(nameof(rdbService));
+            _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }
 
         public async Task<bool> ProcessClientAsync(Socket socket, CancellationToken cancellationToken)
@@ -100,7 +99,7 @@ namespace codecrafters_redis.src.Services
                 if (command == null || command.Count == 0)
                 {
                     Console.WriteLine($"[DEBUG] No command received from {connection.ConnectionId}, closing");
-                    return false; // Connexion fermée
+                    return false;
                 }
 
                 var commandWithContext = new CommandWithContext
@@ -130,7 +129,7 @@ namespace codecrafters_redis.src.Services
                 if (isPsyncCommand)
                 {
                     await _rdbService.SendRdbFileAsync(connection, cancellationToken);
-                    return false;
+                    return true;
                 }
 
                 return connection.IsConnected;

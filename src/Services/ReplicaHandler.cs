@@ -1,32 +1,32 @@
 ﻿using codecrafters_redis.src.Commands;
-using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Protocol;
 
 namespace codecrafters_redis.src.Services
 {
-    public class ReplicaHandler
+    public class ReplicaHandler : IDisposable
     {
-        private readonly CommandProcessor _commandProcessor;
         private readonly RedisConnection _connection;
+        private readonly IRedisCommandService _commandProcessor;
         private readonly CommandContextFactory _factory;
         private volatile bool _disposed = false;
-        private readonly IServiceProvider? _serviceProvider;
 
-        public ReplicaHandler(bool isReplica, RedisConnection connection, SimpleEventBus eventBus, IServiceProvider? serviceProvider)
+        public ReplicaHandler(
+            RedisConnection connection,
+            IRedisCommandService commandProcessor,
+            CommandContextFactory factory)
         {
+            _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+            _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
+            _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+
             Console.WriteLine($"[TRACE] ReplicaHandler created with connection to: {connection.ConnectionId}");
-            _serviceProvider = serviceProvider;
-            _commandProcessor = new CommandProcessor(isReplica, eventBus, _serviceProvider);
-            _factory = new CommandContextFactory();
-            _connection = connection;
-            
         }
 
         public bool IsConnected => !_disposed && _connection.IsConnected;
 
         public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
         {
-            var context = _factory.CreateClientContext(_connection);
+            var context = _factory.CreateReplicaContext(_connection);  // ✅ AMÉLIORATION: Contexte replica approprié
             Console.WriteLine($"[DEBUG] Context replica: {context.IsFromClient}");
 
             try
@@ -68,6 +68,12 @@ namespace codecrafters_redis.src.Services
 
         public async Task PropagateCommandAsync(string command, List<string> args, CancellationToken cancellationToken)
         {
+            if (_disposed)
+            {
+                Console.WriteLine("[DEBUG] ReplicaHandler disposed, skipping propagation");
+                return;
+            }
+
             Console.WriteLine($"[DEBUG] PropagateCommandAsync called: {command} {string.Join(" ", args)}");
 
             var fullCommand = new string[] { command }.Concat(args).ToArray();
@@ -80,6 +86,7 @@ namespace codecrafters_redis.src.Services
             try
             {
                 await _connection.WriteResponseAsync(respCommand, cancellationToken);
+                Console.WriteLine($"[DEBUG] Command sent to replica");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -87,11 +94,13 @@ namespace codecrafters_redis.src.Services
             }
             catch (ObjectDisposedException)
             {
-                Console.WriteLine("Replica connection closed during propagation");
-                // Peut-être notifier ReplicationManager pour UnregisterReplica ?
+                Console.WriteLine("[WARNING] Replica connection closed during propagation");
+                Dispose();
             }
-
-            Console.WriteLine($"[DEBUG] Command sent to replica");
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ERROR] Error propagating command to replica {_connection.ConnectionId}: {ex.Message}");
+            }
         }
 
         public void Dispose()
