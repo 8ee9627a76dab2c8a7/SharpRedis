@@ -26,7 +26,7 @@ namespace codecrafters_redis.src.Services
 
         public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
         {
-            var context = _factory.CreateReplicaContext(_connection);  // ✅ AMÉLIORATION: Contexte replica approprié
+            var context = _factory.CreateReplicaContext(_connection);
             Console.WriteLine($"[DEBUG] Context replica: {context.IsFromClient}");
 
             try

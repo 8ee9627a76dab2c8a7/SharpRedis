@@ -36,7 +36,8 @@ namespace codecrafters_redis.src.Commands
                 "PSYNC" => new PsyncCommand
                 {
                     ReplicationId = args.ElementAtOrDefault(0) ?? "",
-                    Offset = ParseOffset(args.ElementAtOrDefault(1))
+                    Offset = ParseOffset(args.ElementAtOrDefault(1)),
+                    Context = context
                 },
                 _ => throw new ArgumentException($"Unknown command: {commandName}")
             };

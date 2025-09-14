@@ -8,7 +8,8 @@
             {
                 ConnectionId = connection.ConnectionId,
                 IsFromClient = true,
-                RemoteEndPoint = connection.GetRemoteEndPoint()
+                RemoteEndPoint = connection.GetRemoteEndPoint(),
+                RedisConnection = connection
             };
         }
 
@@ -18,7 +19,8 @@
             {
                 ConnectionId = connection.ConnectionId,
                 IsFromClient = false,
-                RemoteEndPoint = connection.GetRemoteEndPoint()
+                RemoteEndPoint = connection.GetRemoteEndPoint(),
+                RedisConnection = connection
             };
         }
     }

@@ -11,5 +11,6 @@ namespace codecrafters_redis.src.Commands
         public Socket? Socket { get; set; }
         public EndPoint? RemoteEndPoint { get; set; }
         public string? ConnectionId { get; set; }
+        public RedisConnection? RedisConnection { get; set; } 
     }
 }
