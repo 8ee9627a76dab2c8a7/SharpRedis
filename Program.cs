@@ -69,13 +69,26 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<ICommandHandler<GetCommand>, GetCommandHandler>();
         services.AddSingleton<ICommandHandler<SetCommand>, SetCommandHandler>();
 
-        services.AddSingleton<ICommandHandler<InfoCommand>, InfoCommandHandler>();
+        services.AddSingleton<ICommandHandler<InfoCommand>>(provider =>
+        {
+            var config = provider.GetRequiredService<RedisConfiguration>();
+            var logger = provider.GetRequiredService<ILogger<InfoCommandHandler>>();
+            return new InfoCommandHandler(config.IsReplica, logger);
+        });
 
         services.AddSingleton<ICommandHandler<ReplicaOfCommand>, ReplicaOfCommandHandler>();
 
         services.AddSingleton<ICommandHandler<ReplConfCommand>, ReplConfHandler>();
 
-        services.AddSingleton<ICommandHandler<PsyncCommand>, PsyncCommandHandler>();
+        services.AddSingleton<ICommandHandler<PsyncCommand>>(provider =>
+        {
+            var replicationManager = provider.GetRequiredService<ReplicationManager>();
+            var commandService = provider.GetRequiredService<IRedisCommandService>();
+            var contextFactory = provider.GetRequiredService<CommandContextFactory>();
+            var rdbService = provider.GetRequiredService<RdbService>();
+
+            return new PsyncCommandHandler(replicationManager, commandService, contextFactory, rdbService);
+        });
 
         // Logging minimal
         services.AddLogging();

@@ -34,6 +34,7 @@ namespace codecrafters_redis.src.Transport
             _sendPipe = new Pipe();
             LocalEndPoint = _socket.LocalEndPoint;
             RemoteEndPoint = _socket.RemoteEndPoint;
+            _socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.NoDelay, true);
         }
 
         private async Task DoReceive()

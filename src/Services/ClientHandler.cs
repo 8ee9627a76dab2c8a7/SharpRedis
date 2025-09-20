@@ -53,23 +53,15 @@ namespace codecrafters_redis.src.Services
 
                     Console.WriteLine($"[DEBUG] Received command: {string.Join(" ", command ?? new List<string> { "NULL" })} from {connection.ConnectionId}");
 
-                    var response = await _commandProcessor.ProcessCommandAsync(command, context, cancellationToken);
 
-                    Console.WriteLine($"[DEBUG] Response: '{response}' for {connection.ConnectionId}");
+                    //bool isPsyncCommand = command.Count > 0 &&
+                    //                     command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
 
-                    bool isPsyncCommand = command.Count > 0 &&
-                                         command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
-
-                    if (!string.IsNullOrEmpty(response))
-                    {
-                        await connection.WriteResponseAsync(response, cancellationToken);
-                    }
-
-                    if (isPsyncCommand)
-                    {
-                        await _rdbService.SendRdbFileAsync(connection, cancellationToken);
-                        return true;
-                    }
+                    //if (isPsyncCommand)
+                    //{
+                    //    await _rdbService.SendRdbFileAsync(connection, cancellationToken);
+                    //    return true;
+                    //}
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -115,22 +107,16 @@ namespace codecrafters_redis.src.Services
 
                 Console.WriteLine($"[DEBUG] Received single command: {string.Join(" ", command)} from {connection.ConnectionId}");
 
-                var response = await _commandProcessor.ProcessCommandAsync(command, context, cancellationToken);
-                Console.WriteLine($"[DEBUG] Response: '{response}' for {connection.ConnectionId}");
+                
 
-                bool isPsyncCommand = command.Count > 0 &&
-                                     command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
+                //bool isPsyncCommand = command.Count > 0 &&
+                //                     command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
 
-                if (!string.IsNullOrEmpty(response))
-                {
-                    await connection.WriteResponseAsync(response, cancellationToken);
-                }
-
-                if (isPsyncCommand)
-                {
-                    await _rdbService.SendRdbFileAsync(connection, cancellationToken);
-                    return true;
-                }
+                //if (isPsyncCommand)
+                //{
+                //    await _rdbService.SendRdbFileAsync(connection, cancellationToken);
+                //    return true;
+                //}
 
                 return connection.IsConnected;
             }

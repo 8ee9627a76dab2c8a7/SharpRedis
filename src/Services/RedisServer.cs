@@ -27,7 +27,6 @@ public class RedisServer : IDisposable
     private readonly CancellationTokenSource _cancellationTokenSource;
     private readonly List<Task> _backgroundTasks;
 
-    // ✅ AMÉLIORATION: Constructeur avec DI pure
     public RedisServer(
         RedisConfiguration config,
         ReplicationService replicationService,
@@ -64,23 +63,30 @@ public class RedisServer : IDisposable
 
         try
         {
+            // ✅ FIX: Démarrer le batch processor en premier
             _batchProcessor.Start();
 
+            // ✅ FIX: Démarrer l'écoute en premier pour tous les serveurs
+            _logger.LogInformation("Starting server listening on port {Port}", _config.LocalPort);
+            await StartServerListeningAsync(cancellationToken);
+
+            // ✅ FIX: Si c'est un replica, se connecter au master en parallèle
             if (_config.IsReplica)
             {
-                _logger.LogInformation("Starting as Replica of {MasterHost}:{MasterPort}",
+                _logger.LogInformation("Starting replica connection to {MasterHost}:{MasterPort}",
                     _config.MasterHost, _config.MasterPort);
-                await StartReplicaConnectionAsync(cancellationToken);
 
-                _logger.LogInformation("Replica connected to master, now listening on port {Port}",
-                    _config.LocalPort);
-                await StartServerListeningAsync(cancellationToken);
+                // Démarrer la connexion au master en arrière-plan
+                var replicaConnectionTask = StartReplicaConnectionAsync(cancellationToken);
+                _backgroundTasks.Add(replicaConnectionTask);
             }
             else
             {
-                _logger.LogInformation("Starting as Master on port {Port}", _config.LocalPort);
-                await StartServerListeningAsync(cancellationToken);
+                _logger.LogInformation("Running as Master on port {Port}", _config.LocalPort);
             }
+
+            // Attendre que toutes les tâches soient terminées
+            await Task.WhenAll(_backgroundTasks);
         }
         catch (Exception ex)
         {
@@ -91,28 +97,53 @@ public class RedisServer : IDisposable
 
     private async Task StartReplicaConnectionAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            _logger.LogDebug("Connecting to master at {MasterHost}:{MasterPort}",
-                _config.MasterHost, _config.MasterPort);
+        // ✅ FIX: Retry logic pour la connexion au master
+        int retryCount = 0;
+        const int maxRetries = 5;
+        const int retryDelayMs = 2000;
 
-            await _replicationService.ConnectToMasterAsync(
-                _config.MasterHost!,
-                _config.MasterPort!.Value,
-                _config.LocalPort,
-                cancellationToken);
-
-            _logger.LogInformation("Successfully connected to master");
-        }
-        catch (Exception ex)
+        while (retryCount < maxRetries && !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError(ex, "Failed to connect to master");
-            throw;
+            try
+            {
+                _logger.LogDebug("Attempting to connect to master at {MasterHost}:{MasterPort} (attempt {Attempt}/{MaxAttempts})",
+                    _config.MasterHost, _config.MasterPort, retryCount + 1, maxRetries);
+
+                await _replicationService.ConnectToMasterAsync(
+                    _config.MasterHost!,
+                    _config.MasterPort!.Value,
+                    _config.LocalPort,
+                    cancellationToken);
+
+                _logger.LogInformation("Successfully connected to master");
+                return; // Connexion réussie
+            }
+            catch (Exception ex)
+            {
+                retryCount++;
+                _logger.LogWarning(ex, "Failed to connect to master (attempt {Attempt}/{MaxAttempts}): {Error}",
+                    retryCount, maxRetries, ex.Message);
+
+                if (retryCount >= maxRetries)
+                {
+                    _logger.LogError("Failed to connect to master after {MaxRetries} attempts. Continuing as standalone server.",
+                        maxRetries);
+                    return; // Continue en mode standalone
+                }
+
+                // Attendre avant de retry
+                await Task.Delay(retryDelayMs, cancellationToken);
+            }
         }
     }
 
     private async Task StartServerListeningAsync(CancellationToken cancellationToken)
     {
+        if (!IsPortAvailable(_config.LocalPort))
+        {
+            throw new InvalidOperationException($"Port {_config.LocalPort} is already in use");
+        }
+
         InitializeListenSocket();
 
         var listeningTask = StartListening(cancellationToken);
@@ -122,23 +153,68 @@ public class RedisServer : IDisposable
         _backgroundTasks.Add(handlingTask);
 
         _logger.LogInformation("Server listening on port {Port}", _config.LocalPort);
+    }
 
-        await Task.WhenAll(_backgroundTasks);
+    // ✅ FIX: Méthode pour vérifier la disponibilité du port
+    private bool IsPortAvailable(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Any, port);
+            listener.Start();
+            listener.Stop();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 
     private void InitializeListenSocket()
     {
         try
         {
-            _listenSocket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            _listenSocket = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+
+            _listenSocket.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, false);
             _listenSocket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _listenSocket.Bind(new IPEndPoint(IPAddress.Any, _config.LocalPort));
+
+            var endpoint = new IPEndPoint(IPAddress.IPv6Any, _config.LocalPort);
+
+            Console.WriteLine($"[DEBUG] Attempting to bind dual-stack to: {endpoint}");
+            Console.WriteLine($"[DEBUG] Config LocalPort: {_config.LocalPort}");
+
+            _listenSocket.Bind(endpoint);
+
+            var actualEndpoint = _listenSocket.LocalEndPoint;
+            Console.WriteLine($"[DEBUG] Successfully bound to: {actualEndpoint}");
+            Console.WriteLine($"[DEBUG] Socket will accept both IPv4 and IPv6 connections");
+
             _listenSocket.Listen(128);
 
-            _logger.LogDebug("Server socket bound to port {Port}", _config.LocalPort);
+            _logger.LogDebug("Server socket bound to {Endpoint} (dual-stack)", actualEndpoint);
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressFamilyNotSupported)
+        {
+            Console.WriteLine("[WARNING] IPv6 not supported, falling back to IPv4 only");
+
+            _listenSocket?.Dispose();
+            _listenSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            _listenSocket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+
+            var endpoint = new IPEndPoint(IPAddress.Any, _config.LocalPort);
+            Console.WriteLine($"[DEBUG] Fallback binding to IPv4: {endpoint}");
+
+            _listenSocket.Bind(endpoint);
+            _listenSocket.Listen(128);
+
+            Console.WriteLine($"[DEBUG] Successfully bound to IPv4: {_listenSocket.LocalEndPoint}");
+            _logger.LogDebug("Server socket bound to {Endpoint} (IPv4 only)", _listenSocket.LocalEndPoint);
         }
         catch (Exception ex)
         {
+            Console.WriteLine($"[ERROR] Failed to bind to port {_config.LocalPort}: {ex.Message}");
             _logger.LogError(ex, "Failed to initialize listen socket on port {Port}", _config.LocalPort);
             throw;
         }
@@ -161,13 +237,13 @@ public class RedisServer : IDisposable
                 }
                 else if (connectionTask.Task.IsFaulted || connectionTask.Task.IsCanceled)
                 {
-                    _logger.LogWarning("ConnectionTask failed or cancelled for {ConnectionId}",
-                        connectionTask.Connection.ConnectionId);
+                    _logger.LogWarning("ConnectionTask failed or cancelled for {ConnectionId}: {Error}",
+                        connectionTask.Connection.ConnectionId,
+                        connectionTask.Task.Exception?.GetBaseException()?.Message ?? "Unknown error");
                     connectionTask.Connection.Dispose();
                 }
                 else
                 {
-                    // ✅ AMÉLIORATION: Gestion plus robuste des tâches en cours
                     await HandlePendingConnection(connectionTask, cancellationToken);
                 }
             }
@@ -190,7 +266,6 @@ public class RedisServer : IDisposable
 
             if (shouldContinue && connectionTask.Connection.IsConnected)
             {
-                // ✅ AMÉLIORATION: Utilise la factory au lieu de créer manuellement
                 var clientHandler = _clientHandlerFactory.CreateClientHandler();
                 var newTask = clientHandler.ProcessSingleCommandAsync(connectionTask.Connection, cancellationToken);
                 var newConnectionTask = new ConnectionTask(connectionTask.Connection, newTask);
@@ -202,7 +277,7 @@ public class RedisServer : IDisposable
             }
             else
             {
-                _logger.LogDebug("Connection {ConnectionId} ended",
+                _logger.LogDebug("Connection {ConnectionId} ended gracefully",
                     connectionTask.Connection.ConnectionId);
                 connectionTask.Connection.Dispose();
             }
@@ -240,14 +315,24 @@ public class RedisServer : IDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogDebug("Waiting for client connection...");
-                var client = await _listenSocket.AcceptAsync(cancellationToken);
+                _logger.LogDebug("Waiting for client connection on port {Port}...", _config.LocalPort);
 
-                _logger.LogDebug("New connection: {RemoteEndPoint} → {LocalEndPoint}",
-                    client.RemoteEndPoint, client.LocalEndPoint);
+                try
+                {
+                    var client = await _listenSocket.AcceptAsync(cancellationToken);
 
-                // ✅ AMÉLIORATION: Gestion d'erreur pour chaque nouvelle connexion
-                await HandleNewConnection(client, cancellationToken);
+                    _logger.LogDebug("New connection: {RemoteEndPoint} → {LocalEndPoint}",
+                        client.RemoteEndPoint, client.LocalEndPoint);
+
+                    // ✅ FIX: Ne pas attendre la création des connexions pour éviter de bloquer l'accept
+                    _ = Task.Run(async () => await HandleNewConnection(client, cancellationToken), cancellationToken);
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.Interrupted ||
+                                                 ex.SocketErrorCode == SocketError.OperationAborted)
+                {
+                    _logger.LogDebug("Socket accept interrupted");
+                    break;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -273,20 +358,28 @@ public class RedisServer : IDisposable
 
             var connection = new RedisConnection(transport);
 
-            // ✅ AMÉLIORATION: Utilise la factory
             var clientHandler = _clientHandlerFactory.CreateClientHandler();
             var handlerTask = clientHandler.ProcessSingleCommandAsync(connection, cancellationToken);
             var connectionTask = new ConnectionTask(connection, handlerTask);
 
             await _connectionHandlerChannel.Writer.WriteAsync(connectionTask, cancellationToken);
 
-            _logger.LogDebug("Queued new connection {ConnectionId}", connection.ConnectionId);
+            _logger.LogDebug("Queued new connection {ConnectionId} from {RemoteEndPoint}",
+                connection.ConnectionId, client.RemoteEndPoint);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error handling new connection from {RemoteEndPoint}",
                 client.RemoteEndPoint);
-            client.Dispose();
+
+            try
+            {
+                client.Dispose();
+            }
+            catch (Exception disposeEx)
+            {
+                _logger.LogWarning(disposeEx, "Error disposing failed connection");
+            }
         }
     }
 
@@ -311,19 +404,35 @@ public class RedisServer : IDisposable
 
         try
         {
+            // ✅ FIX: Fermer le channel en premier
+            _connectionHandlerChannel.Writer.Complete();
+
             _cancellationTokenSource?.Cancel();
 
             // Arrêter le batch processor
             _batchProcessor?.Dispose();
 
             // Fermer le socket d'écoute
+            try
+            {
+                _listenSocket?.Shutdown(SocketShutdown.Both);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error shutting down listen socket");
+            }
+
             _listenSocket?.Close();
             _listenSocket?.Dispose();
 
-            // Attendre que les tâches se terminent
+            // Attendre que les tâches se terminent avec timeout plus long
             if (_backgroundTasks.Any())
             {
-                Task.WaitAll(_backgroundTasks.ToArray(), TimeSpan.FromSeconds(5));
+                var completedTasks = Task.WaitAll(_backgroundTasks.ToArray(), TimeSpan.FromSeconds(10));
+                if (!completedTasks)
+                {
+                    _logger.LogWarning("Some background tasks did not complete within timeout");
+                }
             }
 
             _cancellationTokenSource?.Dispose();

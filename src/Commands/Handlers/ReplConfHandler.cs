@@ -23,7 +23,11 @@ public class ReplConfHandler : ICommandHandler<ReplConfCommand>
 
         if(command.SubCommand.ToUpper() == "GETACK" && command.Value == "*")
         {
-            return Task.FromResult(RespFormatter.Array(["REPLCONF", "ACK", "0"]));
+            return Task.FromResult(RespFormatter.Array(
+                RespFormatter.BulkString("REPLCONF"),
+                RespFormatter.BulkString("ACK"),
+                RespFormatter.BulkString("0")
+            ));
         }
         else
         {

@@ -9,6 +9,7 @@ namespace codecrafters_redis.src.Services
         private readonly IRedisCommandService _commandProcessor;
         private readonly CommandContextFactory _factory;
         private volatile bool _disposed = false;
+        public string ConnectionId => _connection.ConnectionId;
 
         public ReplicaHandler(
             RedisConnection connection,

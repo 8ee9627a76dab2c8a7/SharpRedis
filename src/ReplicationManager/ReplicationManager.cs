@@ -69,8 +69,7 @@ public class ReplicationManager : IDisposable
             {
                 if (evt.Args != null && evt.Args.Count > 0)
                 {
-                    var commandArgs = evt.Args.Skip(1).ToList();
-                    await replica.PropagateCommandAsync(evt.CommandName, commandArgs, cancellationToken);
+                    await replica.PropagateCommandAsync(evt.CommandName, evt.Args, cancellationToken);
                 }
                 else
                 {
@@ -167,5 +166,10 @@ public class ReplicationManager : IDisposable
         {
             _cancellationTokenSource.Dispose();
         }
+    }
+
+    public bool IsReplicaAlreadyRegistered(string connectionId)
+    {
+        return _connectedReplicas.Any(r => r.ConnectionId == connectionId);
     }
 }

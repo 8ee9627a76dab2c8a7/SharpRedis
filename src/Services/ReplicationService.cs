@@ -105,8 +105,8 @@ namespace codecrafters_redis.Services
                 Console.WriteLine("[DEBUG] RDB file received and ignored");
 
                 Console.WriteLine("[DEBUG] Redis connection ready for commands");
-
-                _ = Task.Run(async () => await ListenToMasterAsync(cancellationToken), cancellationToken);
+                await Task.Delay(100, cancellationToken);
+                _ = Task.Run(async () => await ListenToMasterAsync(cancellationToken));
 
                 return true;
             }

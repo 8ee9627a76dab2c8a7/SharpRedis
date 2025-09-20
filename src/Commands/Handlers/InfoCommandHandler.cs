@@ -26,29 +26,29 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
 
     private string GenerateReplicationInfo()
     {
-        var info = new Dictionary<string, string>();
+        var info = new List<string>();
 
         if (_isReplica)
         {
-            info.Add("role", "slave");
-            info.Add("connected_slaves", "0");
-            info.Add("master_replid", "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb");
-            info.Add("master_repl_offset", "0");
-            info.Add("second_repl_offset", "-1");
-            info.Add("repl_backlog_active", "0");
-            info.Add("repl_backlog_size", "1048576");
-            info.Add("repl_backlog_first_byte_offset", "0");
-            info.Add("repl_backlog_histlen", "");
+            info.Add("role:slave");
+            info.Add("connected_slaves:0");
+            info.Add("master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb");
+            info.Add("master_repl_offset:0");
+            info.Add("second_repl_offset:-1");
+            info.Add("repl_backlog_active:0");
+            info.Add("repl_backlog_size:1048576");
+            info.Add("repl_backlog_first_byte_offset:0");
+            info.Add("repl_backlog_histlen:");
         }
         else
         {
-            info.Add("role", "master");
-            info.Add("connected_slaves", "0");
-            info.Add("master_repl_offset", "0");
-            info.Add("master_replid", "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb");
+            info.Add("role:master");
+            info.Add("connected_slaves:0");
+            info.Add("master_repl_offset:0");
+            info.Add("master_replid:8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb");
         }
-
-        return RespFormatter.BulkString(info);
+        var infoString = string.Join("\r\n", info);
+        return RespFormatter.BulkString(infoString);
     }
 
     private string GenerateDefaultInfo()

@@ -9,6 +9,7 @@ namespace codecrafters_redis.src.Services
 
         public async Task SendRdbFileAsync(RedisConnection socket, CancellationToken cancellationToken)
         {
+            Console.WriteLine($"[DEBUG] SendRdbFileAsync called from: {Environment.StackTrace}");
             byte[] rdbBytes = Convert.FromBase64String(BASE64_RDB);
 
             string header = $"${rdbBytes.Length}\r\n";

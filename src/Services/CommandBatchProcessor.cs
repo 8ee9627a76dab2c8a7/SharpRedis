@@ -2,6 +2,7 @@
 using codecrafters_redis.src.EventBus;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Text;
 
 namespace codecrafters_redis.src.Services
 {
@@ -62,7 +63,28 @@ namespace codecrafters_redis.src.Services
                                 ? _contextFactory.CreateClientContext(item.Connection)
                                 : _contextFactory.CreateReplicaContext(item.Connection);
 
-                            await _commandProcessor.ProcessCommandAsync(item.Command, context, cancellationToken);
+                            var response = await _commandProcessor.ProcessCommandAsync(item.Command, context, cancellationToken);
+
+                            // ✅ Debug temporaire
+                            Console.WriteLine($"[DEBUG] Command response: '{response}' (length: {response?.Length ?? 0})");
+                            Console.WriteLine($"[DEBUG] IsFromClient: {item.IsFromClient}");
+                            Console.WriteLine($"[DEBUG] Connection exists: {item.Connection != null}");
+                            Console.WriteLine($"[DEBUG] NetworkStream exists: {item.Connection != null}");
+
+                            if (item.IsFromClient && !string.IsNullOrEmpty(response) && item.Connection != null)
+                            {
+                                Console.WriteLine($"[DEBUG] Sending response to client...");
+                                var responseBytes = Encoding.UTF8.GetBytes(response);
+                                await item.Connection.SendRawDataAsync(responseBytes);
+                                Console.WriteLine($"[DEBUG] Sent response: {response.Replace("\r\n", "\\r\\n")}");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"[DEBUG] NOT sending response - conditions not met");
+                            }
+
+
+
 
                             Console.WriteLine($"[DEBUG] Processed command: {string.Join(" ", item.Command)}");
                         }
