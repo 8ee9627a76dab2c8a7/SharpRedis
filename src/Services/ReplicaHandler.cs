@@ -1,5 +1,6 @@
 ﻿using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.Protocol;
+using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Services
 {
@@ -8,14 +9,17 @@ namespace codecrafters_redis.src.Services
         private readonly RedisConnection _connection;
         private readonly IRedisCommandService _commandProcessor;
         private readonly CommandContextFactory _factory;
+        private readonly ILogger<ReplicaHandler> _logger;
         private volatile bool _disposed = false;
         public string ConnectionId => _connection.ConnectionId;
 
         public ReplicaHandler(
             RedisConnection connection,
             IRedisCommandService commandProcessor,
-            CommandContextFactory factory)
+            CommandContextFactory factory,
+            ILogger<ReplicaHandler> logger)
         {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _connection = connection ?? throw new ArgumentNullException(nameof(connection));
             _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
@@ -28,7 +32,7 @@ namespace codecrafters_redis.src.Services
         public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
         {
             var context = _factory.CreateReplicaContext(_connection);
-            Console.WriteLine($"[DEBUG] Context replica: {context.IsFromClient}");
+            _logger.LogDebug($"[DEBUG] Context replica: {context.IsFromClient}");
 
             try
             {
@@ -38,32 +42,32 @@ namespace codecrafters_redis.src.Services
 
                     if (command == null || command.Count == 0)
                     {
-                        Console.WriteLine("[DEBUG] No command from master, connection likely closed");
+                        _logger.LogDebug("[DEBUG] No command from master, connection likely closed");
                         break;
                     }
 
-                    Console.WriteLine($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
+                    _logger.LogDebug($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
 
                     var response = await _commandProcessor.ProcessCommandAsync(command, context, cancellationToken);
 
-                    Console.WriteLine($"[DEBUG] Replica processed command: {string.Join(" ", command)}");
+                    _logger.LogDebug($"[DEBUG] Replica processed command: {string.Join(" ", command)}");
                 }
 
                 return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
+                _logger.LogError($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
                 return false;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] ReplicaHandler error: {ex.Message}");
+                _logger.LogError($"[ERROR] ReplicaHandler error: {ex.Message}");
                 return false;
             }
             finally
             {
-                Console.WriteLine($"[DEBUG] ReplicaHandler disconnected: {_connection.ConnectionId}");
+                _logger.LogDebug($"[DEBUG] ReplicaHandler disconnected: {_connection.ConnectionId}");
             }
         }
 
@@ -71,36 +75,36 @@ namespace codecrafters_redis.src.Services
         {
             if (_disposed)
             {
-                Console.WriteLine("[DEBUG] ReplicaHandler disposed, skipping propagation");
+                _logger.LogDebug("[DEBUG] ReplicaHandler disposed, skipping propagation");
                 return;
             }
 
-            Console.WriteLine($"[DEBUG] PropagateCommandAsync called: {command} {string.Join(" ", args)}");
+            _logger.LogDebug($"[DEBUG] PropagateCommandAsync called: {command} {string.Join(" ", args)}");
 
             var fullCommand = new string[] { command }.Concat(args).ToArray();
             var respCommand = RespFormatter.FormatCommand(fullCommand);
 
-            Console.WriteLine($"[DEBUG] RESP command: {respCommand}");
-            Console.WriteLine($"[DEBUG] Connection IsConnected: {_connection.IsConnected}");
-            Console.WriteLine($"[TRACE] Propagating to: {_connection.ConnectionId}");
+            _logger.LogDebug($"[DEBUG] RESP command: {respCommand}");
+            _logger.LogDebug($"[DEBUG] Connection IsConnected: {_connection.IsConnected}");
+            _logger.LogDebug($"[TRACE] Propagating to: {_connection.ConnectionId}");
 
             try
             {
                 await _connection.WriteResponseAsync(respCommand, cancellationToken);
-                Console.WriteLine($"[DEBUG] Command sent to replica");
+                _logger.LogDebug($"[DEBUG] Command sent to replica");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
+                _logger.LogError($"[DEBUG] ReplicaHandler cancelled for {_connection.ConnectionId}");
             }
             catch (ObjectDisposedException)
             {
-                Console.WriteLine("[WARNING] Replica connection closed during propagation");
+                _logger.LogError("[WARNING] Replica connection closed during propagation");
                 Dispose();
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Error propagating command to replica {_connection.ConnectionId}: {ex.Message}");
+                _logger.LogError($"[ERROR] Error propagating command to replica {_connection.ConnectionId}: {ex.Message}");
             }
         }
 
@@ -109,7 +113,7 @@ namespace codecrafters_redis.src.Services
             if (_disposed) return;
             _disposed = true;
 
-            Console.WriteLine($"[DEBUG] Disposing ReplicaHandler {_connection.ConnectionId}");
+            _logger.LogDebug($"[DEBUG] Disposing ReplicaHandler {_connection.ConnectionId}");
 
             try
             {
@@ -117,7 +121,7 @@ namespace codecrafters_redis.src.Services
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Error disposing ReplicaHandler: {ex.Message}");
+                _logger.LogError($"[ERROR] Error disposing ReplicaHandler: {ex.Message}");
             }
         }
     }

@@ -1,4 +1,5 @@
 ﻿using codecrafters_redis.src.Commands;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,12 +13,15 @@ namespace codecrafters_redis.src.Services.factories
         private readonly IRedisCommandService _commandService;
         private readonly RdbService _rdbService;
         private readonly CommandContextFactory _contextFactory;
+        private readonly ILoggerFactory _loggerFactory;
 
         public ClientHandlerFactory(
             IRedisCommandService commandService,
             RdbService rdbService,
-            CommandContextFactory contextFactory)
+            CommandContextFactory contextFactory,
+            ILoggerFactory loggerFactory)
         {
+            _loggerFactory = loggerFactory;
             _commandService = commandService;
             _rdbService = rdbService;
             _contextFactory = contextFactory;
@@ -25,7 +29,11 @@ namespace codecrafters_redis.src.Services.factories
 
         public ClientHandler CreateClientHandler()
         {
-            return new ClientHandler(_commandService, _rdbService, _contextFactory);
+            return new ClientHandler(
+                _commandService, 
+                _rdbService, 
+                _contextFactory, 
+                _loggerFactory.CreateLogger<ClientHandler>());
         }
     }
 }

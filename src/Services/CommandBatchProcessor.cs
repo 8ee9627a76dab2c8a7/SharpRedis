@@ -57,7 +57,7 @@ namespace codecrafters_redis.src.Services
                     {
                         try
                         {
-                            Console.WriteLine($"[DEBUG] Processing command: {string.Join(" ", item.Command)}");
+                            _logger?.LogDebug($"[DEBUG] Processing command: {string.Join(" ", item.Command)}");
 
                             CommandContext context = item.IsFromClient
                                 ? _contextFactory.CreateClientContext(item.Connection)
@@ -66,27 +66,27 @@ namespace codecrafters_redis.src.Services
                             var response = await _commandProcessor.ProcessCommandAsync(item.Command, context, cancellationToken);
 
                             // ✅ Debug temporaire
-                            Console.WriteLine($"[DEBUG] Command response: '{response}' (length: {response?.Length ?? 0})");
-                            Console.WriteLine($"[DEBUG] IsFromClient: {item.IsFromClient}");
-                            Console.WriteLine($"[DEBUG] Connection exists: {item.Connection != null}");
-                            Console.WriteLine($"[DEBUG] NetworkStream exists: {item.Connection != null}");
+                            _logger?.LogDebug($"[DEBUG] Command response: '{response}' (length: {response?.Length ?? 0})");
+                            _logger?.LogDebug($"[DEBUG] IsFromClient: {item.IsFromClient}");
+                            _logger?.LogDebug($"[DEBUG] Connection exists: {item.Connection != null}");
+                            _logger?.LogDebug($"[DEBUG] NetworkStream exists: {item.Connection != null}");
 
                             if (item.IsFromClient && !string.IsNullOrEmpty(response) && item.Connection != null)
                             {
-                                Console.WriteLine($"[DEBUG] Sending response to client...");
+                                _logger?.LogDebug($"[DEBUG] Sending response to client...");
                                 var responseBytes = Encoding.UTF8.GetBytes(response);
                                 await item.Connection.SendRawDataAsync(responseBytes);
-                                Console.WriteLine($"[DEBUG] Sent response: {response.Replace("\r\n", "\\r\\n")}");
+                                _logger?.LogDebug($"[DEBUG] Sent response: {response.Replace("\r\n", "\\r\\n")}");
                             }
                             else
                             {
-                                Console.WriteLine($"[DEBUG] NOT sending response - conditions not met");
+                                _logger?.LogDebug($"[DEBUG] NOT sending response - conditions not met");
                             }
 
 
 
 
-                            Console.WriteLine($"[DEBUG] Processed command: {string.Join(" ", item.Command)}");
+                            _logger?.LogDebug($"[DEBUG] Processed command: {string.Join(" ", item.Command)}");
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                         {
@@ -95,7 +95,7 @@ namespace codecrafters_redis.src.Services
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[ERROR] Error processing command {string.Join(" ", item.Command)}: {ex.Message}");
+                            _logger?.LogError($"[ERROR] Error processing command {string.Join(" ", item.Command)}: {ex.Message}");
                             _logger?.LogError(ex, "Error processing command {Command}", string.Join(" ", item.Command));
                         }
                     }
@@ -103,12 +103,12 @@ namespace codecrafters_redis.src.Services
             }
             catch (OperationCanceledException)
             {
-                Console.WriteLine("[DEBUG] CommandBatchProcessor stopped");
+                _logger?.LogDebug("[DEBUG] CommandBatchProcessor stopped");
                 _logger?.LogInformation("CommandBatchProcessor stopped normally");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] CommandBatchProcessor fatal error: {ex.Message}");
+                _logger?.LogError($"[ERROR] CommandBatchProcessor fatal error: {ex.Message}");
                 _logger?.LogCritical(ex, "CommandBatchProcessor fatal error");
             }
         }
@@ -121,7 +121,7 @@ namespace codecrafters_redis.src.Services
                 return;
             }
 
-            Console.WriteLine("[DEBUG] Stopping CommandBatchProcessor...");
+            _logger?.LogDebug("[DEBUG] Stopping CommandBatchProcessor...");
             _logger?.LogInformation("Stopping CommandBatchProcessor...");
 
             _cancellationTokenSource.Cancel();
@@ -142,7 +142,7 @@ namespace codecrafters_redis.src.Services
             _cancellationTokenSource = null;
             _processingTask = null;
 
-            Console.WriteLine("[DEBUG] CommandBatchProcessor stopped");
+            _logger?.LogDebug("[DEBUG] CommandBatchProcessor stopped");
             _logger?.LogInformation("CommandBatchProcessor stopped successfully");
         }
 

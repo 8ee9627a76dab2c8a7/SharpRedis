@@ -1,38 +1,37 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Concurrent;
 
 namespace codecrafters_redis.src.Services
 {
-    public class CacheService
+    public class CacheService : ICacheService
     {
-        private static readonly Lazy<CacheService> _instance = new Lazy<CacheService>(() => new CacheService());
-        public static CacheService Instance => _instance.Value;
-
         private readonly ConcurrentDictionary<string, CacheItem> _cache;
-        private CacheService()
+        private readonly ILogger<CacheService> _logger;
+        private CacheService(ILogger<CacheService> logger)
         {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _cache = new ConcurrentDictionary<string, CacheItem>();
-            Console.WriteLine("[DEBUG] CacheService singleton created");
         }
 
         public string Get(string key)
         {
-            Console.WriteLine($"[DEBUG] CacheService.Get('{key}') - Store has {_cache.Count} keys");
+            _logger.LogDebug($"[DEBUG] CacheService.Get('{key}') - Store has {_cache.Count} keys");
 
             if (_cache.TryGetValue(key, out var item))
             {
                 if (item.ExpiresAt.HasValue && DateTime.UtcNow > item.ExpiresAt.Value)
                 {
-                    Console.WriteLine($"[DEBUG] Key '{key}' expired, removing");
+                    _logger.LogDebug($"[DEBUG] Key '{key}' expired, removing");
                     _cache.TryRemove(key, out _);
                     return null;
                 }
 
-                Console.WriteLine($"[DEBUG] Key '{key}' found: '{item.Value}'");
+                _logger.LogDebug($"[DEBUG] Key '{key}' found: '{item.Value}'");
                 return item.Value;
             }
 
-            Console.WriteLine($"[DEBUG] Key '{key}' not found");
+            _logger.LogDebug($"[DEBUG] Key '{key}' not found");
             return null;
         }
 
@@ -47,11 +46,11 @@ namespace codecrafters_redis.src.Services
             var item = new CacheItem(value, expiresAt);
             _cache.AddOrUpdate(key, item, (k, v) => item);
 
-            Console.WriteLine($"[DEBUG] CacheService.Set('{key}', '{value}') - Store now has {_cache.Count} keys");
+            _logger.LogDebug($"[DEBUG] CacheService.Set('{key}', '{value}') - Store now has {_cache.Count} keys");
 
             if (expiryMilliseconds.HasValue)
             {
-                Console.WriteLine($"[DEBUG] Key '{key}' expires in {expiryMilliseconds}ms");
+                _logger.LogDebug($"[DEBUG] Key '{key}' expires in {expiryMilliseconds}ms");
             }
         }
 
@@ -70,7 +69,7 @@ namespace codecrafters_redis.src.Services
         public void Clear()
         {
             _cache.Clear();
-            Console.WriteLine("[DEBUG] CacheService cleared");
+            _logger.LogDebug("[DEBUG] CacheService cleared");
         }
 
         private class CacheItem

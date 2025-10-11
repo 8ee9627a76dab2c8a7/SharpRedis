@@ -1,11 +1,13 @@
 ﻿using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.EventBus.Events;
 using codecrafters_redis.src.Services;
+using Microsoft.Extensions.Logging;
 
-namespace codecrafters_redis.src.ReplicationManager;
+namespace codecrafters_redis.src.Replication;
 
 public class ReplicationManager : IDisposable
 {
+    private readonly ILogger<ReplicationManager> _logger;
     private readonly List<ReplicaHandler> _connectedReplicas = new();
     private readonly SimpleEventBus _eventBus;
     private readonly CancellationTokenSource _cancellationTokenSource;
@@ -13,8 +15,9 @@ public class ReplicationManager : IDisposable
     public int ConnectedReplicasCount => _connectedReplicas.Count;
     public bool IsDisposed => _disposed;
 
-    public ReplicationManager(SimpleEventBus eventBus)
+    public ReplicationManager(SimpleEventBus eventBus, ILogger<ReplicationManager> logger)
     {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _eventBus = eventBus;
         _cancellationTokenSource = new CancellationTokenSource();
         _eventBus.Subscribe(OnCommandExecuted);
@@ -24,7 +27,7 @@ public class ReplicationManager : IDisposable
     {
         if (_disposed) return;
 
-        Console.WriteLine($"[TRACE] RegisterReplica called - Total replicas will be: {_connectedReplicas.Count + 1}");
+        _logger.LogInformation($"[TRACE] RegisterReplica called - Total replicas will be: {_connectedReplicas.Count + 1}");
         _connectedReplicas.Add(handler);
     }
 
@@ -44,24 +47,24 @@ public class ReplicationManager : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ERROR] ReplicationManager error processing event: {ex.Message}");
+            _logger.LogInformation($"[ERROR] ReplicationManager error processing event: {ex.Message}");
         }
     }
 
     private async Task ProcessCommandExecutedAsync(object eventData, CancellationToken cancellationToken)
     {
-        Console.WriteLine("[DEBUG] ReplicationManager received event");
+        _logger.LogInformation("[DEBUG] ReplicationManager received event");
 
         if (eventData is not CommandExecutedEvent evt)
             return;
 
-        Console.WriteLine($"[DEBUG] Event: {evt.CommandName}, IsFromClient: {evt.IsFromClient}");
+        _logger.LogInformation($"[DEBUG] Event: {evt.CommandName}, IsFromClient: {evt.IsFromClient}");
 
         if (!evt.IsFromClient)
             return;
 
         var replicasSnapshot = _connectedReplicas.ToList();
-        Console.WriteLine($"[DEBUG] Propagating to {replicasSnapshot.Count} replicas");
+        _logger.LogInformation($"[DEBUG] Propagating to {replicasSnapshot.Count} replicas");
 
         var propagationTasks = replicasSnapshot.Select(async replica =>
         {
@@ -78,22 +81,22 @@ public class ReplicationManager : IDisposable
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"[DEBUG] Propagation cancelled to replica");
+                _logger.LogInformation($"[DEBUG] Propagation cancelled to replica");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Failed to propagate to replica: {ex.Message}");
+                _logger.LogInformation($"[ERROR] Failed to propagate to replica: {ex.Message}");
             }
         });
 
         try
         {
             await Task.WhenAll(propagationTasks);
-            Console.WriteLine($"[DEBUG] Propagation completed to {replicasSnapshot.Count} replicas");
+            _logger.LogInformation($"[DEBUG] Propagation completed to {replicasSnapshot.Count} replicas");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ERROR] Error in batch propagation: {ex.Message}");
+            _logger.LogInformation($"[ERROR] Error in batch propagation: {ex.Message}");
         }
     }
 
@@ -118,7 +121,7 @@ public class ReplicationManager : IDisposable
 
         foreach (var replica in disconnectedReplicas)
         {
-            Console.WriteLine($"[DEBUG] Removing disconnected replica");
+            _logger.LogInformation($"[DEBUG] Removing disconnected replica");
             UnregisterReplica(replica);
 
             try
@@ -127,13 +130,13 @@ public class ReplicationManager : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Error disposing replica: {ex.Message}");
+                _logger.LogInformation($"[ERROR] Error disposing replica: {ex.Message}");
             }
         }
 
         if (disconnectedReplicas.Count > 0)
         {
-            Console.WriteLine($"[DEBUG] Cleaned up {disconnectedReplicas.Count} disconnected replicas");
+            _logger.LogInformation($"[DEBUG] Cleaned up {disconnectedReplicas.Count} disconnected replicas");
         }
     }
 
@@ -142,7 +145,7 @@ public class ReplicationManager : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        Console.WriteLine("[DEBUG] Disposing ReplicationManager");
+        _logger.LogInformation("[DEBUG] Disposing ReplicationManager");
 
         try
         {
@@ -156,7 +159,7 @@ public class ReplicationManager : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[ERROR] Error disposing replica: {ex.Message}");
+                    _logger.LogInformation($"[ERROR] Error disposing replica: {ex.Message}");
                 }
             }
 

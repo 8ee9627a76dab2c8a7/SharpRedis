@@ -3,7 +3,8 @@ using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.Commands.Handlers;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Models;
-using codecrafters_redis.src.ReplicationManager;
+using codecrafters_redis.src.Replication;
+using codecrafters_redis.src.Server;
 using codecrafters_redis.src.Services;
 using codecrafters_redis.src.Services.factories;
 using codecrafters_redis.src.Services.Factories;
@@ -22,7 +23,7 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<ICommandContextFactory>(provider =>
             provider.GetRequiredService<CommandContextFactory>());
         services.AddSingleton<CommandContextFactory>();
-        services.AddSingleton<CacheService>();
+        services.AddSingleton<ICacheService, CacheService>();
         services.AddSingleton<RdbService>();
 
         services.AddSingleton<ICommandQueue>(CommandQueueService.Instance);
@@ -86,8 +87,9 @@ var host = Host.CreateDefaultBuilder(args)
             var commandService = provider.GetRequiredService<IRedisCommandService>();
             var contextFactory = provider.GetRequiredService<CommandContextFactory>();
             var rdbService = provider.GetRequiredService<RdbService>();
+            var logger = provider.GetRequiredService<ILogger<PsyncCommandHandler>>();
 
-            return new PsyncCommandHandler(replicationManager, commandService, contextFactory, rdbService);
+            return new PsyncCommandHandler(replicationManager, commandService, contextFactory, rdbService, logger);
         });
 
         // Logging minimal

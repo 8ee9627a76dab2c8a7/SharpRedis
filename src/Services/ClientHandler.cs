@@ -1,6 +1,7 @@
 ﻿using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Transport;
+using Microsoft.Extensions.Logging;
 using System.Net.Sockets;
 
 namespace codecrafters_redis.src.Services
@@ -10,11 +11,14 @@ namespace codecrafters_redis.src.Services
         private readonly IRedisCommandService _commandProcessor;
         private readonly RdbService _rdbService;
         private readonly CommandContextFactory _factory;
+        private readonly ILogger<ClientHandler> _logger;
 
         public ClientHandler(IRedisCommandService commandProcessor,
             RdbService rdbService,
-            CommandContextFactory factory)
+            CommandContextFactory factory, 
+            ILogger<ClientHandler> logger)
         {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
             _rdbService = rdbService ?? throw new ArgumentNullException(nameof(rdbService));
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
@@ -31,11 +35,11 @@ namespace codecrafters_redis.src.Services
         {
             try
             {
-                Console.WriteLine($"[DEBUG] ClientHandler started for connection {connection.ConnectionId}");
+                _logger?.LogDebug($"[DEBUG] ClientHandler started for connection {connection.ConnectionId}");
 
                 while (connection.IsConnected && !cancellationToken.IsCancellationRequested)
                 {
-                    Console.WriteLine($"[DEBUG] Waiting for command from {connection.ConnectionId}...");
+                    _logger?.LogDebug($"[DEBUG] Waiting for command from {connection.ConnectionId}...");
                     var context = _factory.CreateClientContext(connection);
 
                     var command = await connection.ReadCommandAsync(cancellationToken);
@@ -51,27 +55,17 @@ namespace codecrafters_redis.src.Services
                         new List<CommandWithContext> { commandWithContext },
                         cancellationToken);
 
-                    Console.WriteLine($"[DEBUG] Received command: {string.Join(" ", command ?? new List<string> { "NULL" })} from {connection.ConnectionId}");
-
-
-                    //bool isPsyncCommand = command.Count > 0 &&
-                    //                     command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
-
-                    //if (isPsyncCommand)
-                    //{
-                    //    await _rdbService.SendRdbFileAsync(connection, cancellationToken);
-                    //    return true;
-                    //}
+                    _logger?.LogDebug($"[DEBUG] Received command: {string.Join(" ", command ?? new List<string> { "NULL" })} from {connection.ConnectionId}");
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"ClientHandler cancelled for connection {connection.ConnectionId}");
+                _logger?.LogError($"ClientHandler cancelled for connection {connection.ConnectionId}");
                 return false;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"ClientHandler error: {ex.Message}");
+                _logger?.LogError($"ClientHandler error: {ex.Message}");
             }
             return false;
         }
@@ -83,14 +77,14 @@ namespace codecrafters_redis.src.Services
                 if (!connection.IsConnected || cancellationToken.IsCancellationRequested)
                     return false;
 
-                Console.WriteLine($"[DEBUG] Waiting for single command from {connection.ConnectionId}...");
+                _logger?.LogDebug($"[DEBUG] Waiting for single command from {connection.ConnectionId}...");
 
                 var context = _factory.CreateClientContext(connection);
                 var command = await connection.ReadCommandAsync(cancellationToken);
 
                 if (command == null || command.Count == 0)
                 {
-                    Console.WriteLine($"[DEBUG] No command received from {connection.ConnectionId}, closing");
+                    _logger?.LogDebug($"[DEBUG] No command received from {connection.ConnectionId}, closing");
                     return false;
                 }
 
@@ -105,29 +99,17 @@ namespace codecrafters_redis.src.Services
                     new List<CommandWithContext> { commandWithContext },
                     cancellationToken);
 
-                Console.WriteLine($"[DEBUG] Received single command: {string.Join(" ", command)} from {connection.ConnectionId}");
-
-                
-
-                //bool isPsyncCommand = command.Count > 0 &&
-                //                     command[0].Equals("PSYNC", StringComparison.OrdinalIgnoreCase);
-
-                //if (isPsyncCommand)
-                //{
-                //    await _rdbService.SendRdbFileAsync(connection, cancellationToken);
-                //    return true;
-                //}
-
+                _logger?.LogDebug($"[DEBUG] Received single command: {string.Join(" ", command)} from {connection.ConnectionId}");
                 return connection.IsConnected;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Console.WriteLine($"ClientHandler cancelled for connection {connection.ConnectionId}");
+                _logger?.LogError($"ClientHandler cancelled for connection {connection.ConnectionId}");
                 return false;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"ClientHandler error: {ex.Message}");
+                _logger?.LogError($"ClientHandler error: {ex.Message}");
                 return false;
             }
         }
