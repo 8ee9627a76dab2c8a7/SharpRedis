@@ -65,7 +65,6 @@ namespace codecrafters_redis.src.Services
 
                             var response = await _commandProcessor.ProcessCommandAsync(item.Command, context, cancellationToken);
 
-                            // ✅ Debug temporaire
                             _logger?.LogDebug($"[DEBUG] Command response: '{response}' (length: {response?.Length ?? 0})");
                             _logger?.LogDebug($"[DEBUG] IsFromClient: {item.IsFromClient}");
                             _logger?.LogDebug($"[DEBUG] Connection exists: {item.Connection != null}");
@@ -82,9 +81,6 @@ namespace codecrafters_redis.src.Services
                             {
                                 _logger?.LogDebug($"[DEBUG] NOT sending response - conditions not met");
                             }
-
-
-
 
                             _logger?.LogDebug($"[DEBUG] Processed command: {string.Join(" ", item.Command)}");
                         }
