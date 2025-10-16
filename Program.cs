@@ -48,7 +48,7 @@ var host = Host.CreateDefaultBuilder(args)
 
         // Replication services
         services.AddSingleton<ReplicationService>();
-        services.AddSingleton<ReplicationManager>();
+        services.AddSingleton<Replication>();
 
         // Batch processor
         services.AddSingleton<CommandBatchProcessor>(provider =>
@@ -83,7 +83,7 @@ var host = Host.CreateDefaultBuilder(args)
 
         services.AddSingleton<ICommandHandler<PsyncCommand>>(provider =>
         {
-            var replicationManager = provider.GetRequiredService<ReplicationManager>();
+            var replicationManager = provider.GetRequiredService<Replication>();
             var commandService = provider.GetRequiredService<IRedisCommandService>();
             var contextFactory = provider.GetRequiredService<CommandContextFactory>();
             var rdbService = provider.GetRequiredService<RdbService>();

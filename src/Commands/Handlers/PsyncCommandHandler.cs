@@ -1,6 +1,6 @@
 ﻿using codecrafters_redis.src.Protocol;
 using codecrafters_redis.src.Services;
-using codecrafters_redis.src.Replication;
+using codecrafters_redis.src.ReplicationManager;
 using System.Text;
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
@@ -63,7 +63,8 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
             var replicaHandler = new ReplicaHandler(
                 command.Context.RedisConnection,
                 _commandService,
-                _contextFactory);
+                _contextFactory,
+                _logger);
 
             _logger.LogDebug("[DEBUG] ReplicaHandler created successfully");
 
@@ -75,7 +76,6 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
             _logger.LogDebug("[DEBUG] FULLRESYNC response sent");
 
             await _rdbService.SendRdbFileAsync(command.Context.RedisConnection, CancellationToken.None);
-            //Console.WriteLine("RDB file sent (88 bytes)");
 
             _replicationManager.RegisterReplica(replicaHandler);
             _logger.LogDebug("[DEBUG] Replica registered successfully");
@@ -87,7 +87,6 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
             _logger.LogError($"[ERROR] Exception in PsyncCommandHandler: {ex.Message}");
             _logger.LogError($"[ERROR] Stack trace: {ex.StackTrace}");
 
-            // En cas d'erreur, retourner une erreur RESP
             return RespFormatter.Error($"ERR {ex.Message}");
         }
     }
