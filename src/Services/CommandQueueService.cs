@@ -7,7 +7,7 @@ namespace codecrafters_redis.src.Services
     {
         private readonly Channel<CommandQueueItem> _channel;
 
-        private CommandQueueService()
+        public CommandQueueService()
         {
             _channel = Channel.CreateUnbounded<CommandQueueItem>();
         }

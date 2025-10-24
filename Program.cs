@@ -20,59 +20,73 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton(new RedisConfiguration(args));
 
         // Infrastructure services
-        services.AddSingleton<IReplicationManager, ReplicationManager>();
         services.AddSingleton<SimpleEventBus>();
         services.AddSingleton<ICacheService, CacheService>();
         services.AddSingleton<RdbService>();
-
         services.AddSingleton<ICommandQueue, CommandQueueService>();
 
         // CQRS services
         services.AddSingleton<ICommandFactory, CommandFactory>();
+        services.AddSingleton<ICommandDispatcher, CommandDispatcher>();
 
         // Replication services
+        services.AddSingleton<IReplicationManager, ReplicationManager>();
         services.AddSingleton<ReplicationService>();
 
         // Batch processor
         services.AddSingleton<CommandBatchProcessor>();
 
-        // Main server
+        // Factories
         services.AddSingleton<ClientHandlerFactory>();
         services.AddSingleton<ReplicaHandlerFactory>();
+
+        // Main server
         services.AddSingleton<RedisServer>();
 
-        // Handlers basiques
-        services.AddSingleton<ICommandHandler<PingCommand>, PingCommandHandler>();
-        services.AddKeyedSingleton<ICommandHandler<EchoCommand>>("ECHO", (sp, key) => {
-            var logger = sp.GetRequiredService<ILogger<EchoCommandHandler>>();
-            return new EchoCommandHandler(logger);
-        });
-        services.AddSingleton<ICommandHandler<GetCommand>, GetCommandHandler>();
-        services.AddSingleton<ICommandHandler<SetCommand>, SetCommandHandler>();
+        services.AddKeyedSingleton<ICommandHandler>("PING",
+    (sp, key) => new PingCommandHandler(sp.GetRequiredService<ILogger<PingCommandHandler>>()));
 
-        services.AddSingleton<ICommandHandler<InfoCommand>>(provider =>
-        {
-            var config = provider.GetRequiredService<RedisConfiguration>();
-            var logger = provider.GetRequiredService<ILogger<InfoCommandHandler>>();
-            return new InfoCommandHandler(config.IsReplica, logger);
-        });
+        services.AddKeyedSingleton<ICommandHandler>("ECHO",
+            (sp, key) => new EchoCommandHandler(sp.GetRequiredService<ILogger<EchoCommandHandler>>()));
 
-        services.AddSingleton<ICommandHandler<ReplicaOfCommand>, ReplicaOfCommandHandler>();
+        services.AddKeyedSingleton<ICommandHandler>("GET",
+            (sp, key) => sp.GetRequiredService<GetCommandHandler>());
 
-        services.AddSingleton<ICommandHandler<ReplConfCommand>, ReplConfHandler>();
+        services.AddKeyedSingleton<ICommandHandler>("SET",
+            (sp, key) => sp.GetRequiredService<SetCommandHandler>());
 
-        services.AddKeyedSingleton<ICommandHandler<PsyncCommand>>("PSYNC", (sp, key) =>
-        {
-            var replicationManager = sp.GetRequiredService<IReplicationManager>();
-            var dispatcher = sp.GetRequiredService<ICommandDispatcher>();
-            var rdbService = sp.GetRequiredService<RdbService>();
-            var logger = sp.GetRequiredService<ILogger<PsyncCommandHandler>>();
-            var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
+        services.AddKeyedSingleton<ICommandHandler>("INFO",
+            (sp, key) =>
+            {
+                var config = sp.GetRequiredService<RedisConfiguration>();
+                var logger = sp.GetRequiredService<ILogger<InfoCommandHandler>>();
+                return new InfoCommandHandler(config.IsReplica, logger);
+            });
 
-            return new PsyncCommandHandler(replicationManager, dispatcher,rdbService, logger, loggerFactory);
-        });
+        services.AddKeyedSingleton<ICommandHandler>("REPLICAOF",
+            (sp, key) => sp.GetRequiredService<ReplicaOfCommandHandler>());
 
-        // Logging minimal
+        services.AddKeyedSingleton<ICommandHandler>("REPLCONF",
+            (sp, key) => sp.GetRequiredService<ReplConfHandler>());
+
+        services.AddKeyedSingleton<ICommandHandler>("PSYNC",
+            (sp, key) =>
+            {
+                var replicationManager = sp.GetRequiredService<IReplicationManager>();
+                var dispatcher = sp.GetRequiredService<ICommandDispatcher>();
+                var rdbService = sp.GetRequiredService<RdbService>();
+                var logger = sp.GetRequiredService<ILogger<PsyncCommandHandler>>();
+                var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
+                return new PsyncCommandHandler(replicationManager, dispatcher, rdbService, logger, loggerFactory);
+            });
+
+        // Enregistrez les handlers concrets pour injection
+        services.AddSingleton<GetCommandHandler>();
+        services.AddSingleton<SetCommandHandler>();
+        services.AddSingleton<ReplicaOfCommandHandler>();
+        services.AddSingleton<ReplConfHandler>();
+
+        // Logging
         services.AddLogging();
     })
     .Build();
@@ -80,6 +94,9 @@ var host = Host.CreateDefaultBuilder(args)
 try
 {
     var serviceProvider = host.Services;
+    var testHandler = serviceProvider.GetKeyedService<ICommandHandler>("PING");
+    Console.WriteLine($"[TEST] Handler for PING: {(testHandler == null ? "NULL ❌" : "OK ✅")}");
+    Console.WriteLine($"[TEST] Handler type: {testHandler?.GetType().Name ?? "N/A"}");
     var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
     logger.LogInformation("Starting Redis Server with CQRS Architecture");

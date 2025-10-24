@@ -182,13 +182,9 @@ namespace codecrafters_redis.Services
                         }
                         else
                         {
-                            var commandWithContext = new CommandWithContext
-                            {
-                                Command = command,
-                                Connection = _masterConnection,
-                                IsFromClient = false
-                            };
-                            await _commandQueue.EnqueueBatchAsync(new[] { commandWithContext }, cancellationToken);
+                            var cmd = new CommandQueueItem(command, _masterConnection, true);
+
+                            await _commandQueue.EnqueueBatchAsync(new[] { cmd }, cancellationToken);
                             Console.WriteLine($"[DEBUG] Enqueued command {command[0]} to queue");
                         }
                     }

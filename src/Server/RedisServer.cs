@@ -16,7 +16,7 @@ public class RedisServer : IDisposable
 {
     private readonly RedisConfiguration _config;
     private readonly ReplicationService _replicationService;
-    private readonly ReplicationManager.ReplicationManager _replicationManager;
+    private readonly IReplicationManager _replicationManager;
     private readonly CommandBatchProcessor _batchProcessor;
     private readonly ClientHandlerFactory _clientHandlerFactory;
     private readonly ILogger<RedisServer> _logger;
@@ -29,7 +29,7 @@ public class RedisServer : IDisposable
     public RedisServer(
         RedisConfiguration config,
         ReplicationService replicationService,
-        ReplicationManager.ReplicationManager replicationManager,
+        IReplicationManager replicationManager,
         CommandBatchProcessor batchProcessor,
         ClientHandlerFactory clientHandlerFactory,
         ILogger<RedisServer> logger)

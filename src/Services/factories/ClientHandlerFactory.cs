@@ -10,21 +10,21 @@ namespace codecrafters_redis.src.Services.factories
 {
     public class ClientHandlerFactory
     {
-        private readonly RdbService _rdbService;
+        private readonly ICommandQueue _queue;
         private readonly ILoggerFactory _loggerFactory;
 
         public ClientHandlerFactory(
-            RdbService rdbService,
+            ICommandQueue queue,
             ILoggerFactory loggerFactory)
         {
+            _queue = queue;
             _loggerFactory = loggerFactory;
-            _rdbService = rdbService;
         }
 
         public ClientHandler CreateClientHandler()
         {
             return new ClientHandler(
-                _rdbService, 
+                _queue, 
                 _loggerFactory.CreateLogger<ClientHandler>());
         }
     }

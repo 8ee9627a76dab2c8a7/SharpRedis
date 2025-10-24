@@ -21,7 +21,7 @@ namespace codecrafters_redis.src.Services
             ILogger<CommandBatchProcessor>? logger = null)
         {
             _queue = queue ?? throw new ArgumentNullException(nameof(queue));
-            _dispatcher = _dispatcher ?? throw new ArgumentNullException(nameof(_dispatcher));
+            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(_dispatcher));
             _logger = logger;
         }
 
