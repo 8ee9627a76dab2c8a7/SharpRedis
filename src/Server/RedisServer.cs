@@ -1,6 +1,6 @@
 ﻿using codecrafters_redis.Services;
 using codecrafters_redis.src.Models;
-using codecrafters_redis.src.Replication;
+using codecrafters_redis.src.ReplicationManager;
 
 using codecrafters_redis.src.Services;
 using codecrafters_redis.src.Services.factories;
@@ -16,7 +16,7 @@ public class RedisServer : IDisposable
 {
     private readonly RedisConfiguration _config;
     private readonly ReplicationService _replicationService;
-    private readonly ReplicationManager _replicationManager;
+    private readonly ReplicationManager.ReplicationManager _replicationManager;
     private readonly CommandBatchProcessor _batchProcessor;
     private readonly ClientHandlerFactory _clientHandlerFactory;
     private readonly ILogger<RedisServer> _logger;
@@ -29,7 +29,7 @@ public class RedisServer : IDisposable
     public RedisServer(
         RedisConfiguration config,
         ReplicationService replicationService,
-        ReplicationManager replicationManager,
+        ReplicationManager.ReplicationManager replicationManager,
         CommandBatchProcessor batchProcessor,
         ClientHandlerFactory clientHandlerFactory,
         ILogger<RedisServer> logger)

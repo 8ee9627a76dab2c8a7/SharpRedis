@@ -5,18 +5,15 @@ namespace codecrafters_redis.src.Services.Factories
 {
     public class ReplicaHandlerFactory
     {
-        private readonly IRedisCommandService _commandService;
-        private readonly CommandContextFactory _contextFactory;
+        private readonly ICommandDispatcher _dispatcher;
         private readonly ILoggerFactory _loggerFactory;
 
         public ReplicaHandlerFactory(
-            IRedisCommandService commandService,
-            CommandContextFactory contextFactory,
+            ICommandDispatcher dispatcher,
             ILoggerFactory loggerFactory)
         {
             _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(_loggerFactory));
-            _commandService = commandService ?? throw new ArgumentNullException(nameof(commandService));
-            _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         }
         public ReplicaHandler CreateReplicaHandler(RedisConnection connection)
         {
@@ -25,8 +22,7 @@ namespace codecrafters_redis.src.Services.Factories
 
             return new ReplicaHandler(
                 connection: connection,
-                commandProcessor: _commandService,
-                factory: _contextFactory, 
+                dispatcher: _dispatcher,
                 logger: _loggerFactory.CreateLogger<ReplicaHandler>()
             );
         }

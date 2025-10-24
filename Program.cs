@@ -1,9 +1,10 @@
 ﻿using codecrafters_redis.Services;
 using codecrafters_redis.src.Commands;
+using codecrafters_redis.src.Commands.Abstractions;
 using codecrafters_redis.src.Commands.Handlers;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Models;
-using codecrafters_redis.src.Replication;
+using codecrafters_redis.src.ReplicationManager;
 using codecrafters_redis.src.Server;
 using codecrafters_redis.src.Services;
 using codecrafters_redis.src.Services.factories;
@@ -19,45 +20,21 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton(new RedisConfiguration(args));
 
         // Infrastructure services
+        services.AddSingleton<IReplicationManager, ReplicationManager>();
         services.AddSingleton<SimpleEventBus>();
-        services.AddSingleton<ICommandContextFactory>(provider =>
-            provider.GetRequiredService<CommandContextFactory>());
-        services.AddSingleton<CommandContextFactory>();
         services.AddSingleton<ICacheService, CacheService>();
         services.AddSingleton<RdbService>();
 
-        services.AddSingleton<ICommandQueue>(CommandQueueService.Instance);
+        services.AddSingleton<ICommandQueue, CommandQueueService>();
 
         // CQRS services
-        services.AddSingleton<ICommandFactory, RedisCommandFactory>();
-
-        services.AddSingleton<IRedisCommandService>(provider =>
-        {
-            var config = provider.GetRequiredService<RedisConfiguration>();
-            var serviceProvider = provider;
-            var commandFactory = provider.GetService<ICommandFactory>();
-            var eventBus = provider.GetService<SimpleEventBus>();
-            var logger = provider.GetService<ILogger<RedisCommandService>>();
-
-            return new RedisCommandService(
-                isReplica: config.IsReplica,
-                serviceProvider: serviceProvider,
-                commandFactory: commandFactory
-            );
-        });
+        services.AddSingleton<ICommandFactory, CommandFactory>();
 
         // Replication services
         services.AddSingleton<ReplicationService>();
-        services.AddSingleton<Replication>();
 
         // Batch processor
-        services.AddSingleton<CommandBatchProcessor>(provider =>
-        {
-            var queue = provider.GetRequiredService<ICommandQueue>();
-            var commandService = provider.GetRequiredService<IRedisCommandService>();
-            var contextFactory = provider.GetRequiredService<ICommandContextFactory>();
-            return new CommandBatchProcessor(queue, commandService, contextFactory);
-        });
+        services.AddSingleton<CommandBatchProcessor>();
 
         // Main server
         services.AddSingleton<ClientHandlerFactory>();
@@ -66,7 +43,10 @@ var host = Host.CreateDefaultBuilder(args)
 
         // Handlers basiques
         services.AddSingleton<ICommandHandler<PingCommand>, PingCommandHandler>();
-        services.AddSingleton<ICommandHandler<EchoCommand>, EchoCommandHandler>();
+        services.AddKeyedSingleton<ICommandHandler<EchoCommand>>("ECHO", (sp, key) => {
+            var logger = sp.GetRequiredService<ILogger<EchoCommandHandler>>();
+            return new EchoCommandHandler(logger);
+        });
         services.AddSingleton<ICommandHandler<GetCommand>, GetCommandHandler>();
         services.AddSingleton<ICommandHandler<SetCommand>, SetCommandHandler>();
 
@@ -81,15 +61,15 @@ var host = Host.CreateDefaultBuilder(args)
 
         services.AddSingleton<ICommandHandler<ReplConfCommand>, ReplConfHandler>();
 
-        services.AddSingleton<ICommandHandler<PsyncCommand>>(provider =>
+        services.AddKeyedSingleton<ICommandHandler<PsyncCommand>>("PSYNC", (sp, key) =>
         {
-            var replicationManager = provider.GetRequiredService<Replication>();
-            var commandService = provider.GetRequiredService<IRedisCommandService>();
-            var contextFactory = provider.GetRequiredService<CommandContextFactory>();
-            var rdbService = provider.GetRequiredService<RdbService>();
-            var logger = provider.GetRequiredService<ILogger<PsyncCommandHandler>>();
+            var replicationManager = sp.GetRequiredService<IReplicationManager>();
+            var dispatcher = sp.GetRequiredService<ICommandDispatcher>();
+            var rdbService = sp.GetRequiredService<RdbService>();
+            var logger = sp.GetRequiredService<ILogger<PsyncCommandHandler>>();
+            var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
 
-            return new PsyncCommandHandler(replicationManager, commandService, contextFactory, rdbService, logger);
+            return new PsyncCommandHandler(replicationManager, dispatcher,rdbService, logger, loggerFactory);
         });
 
         // Logging minimal

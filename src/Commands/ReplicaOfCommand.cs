@@ -1,4 +1,6 @@
-﻿namespace codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Commands.Abstractions;
+
+namespace codecrafters_redis.src.Commands;
 
 public class ReplicaOfCommand : ICommand
 {

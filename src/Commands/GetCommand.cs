@@ -1,10 +1,8 @@
-﻿namespace codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Commands.Abstractions;
 
-public class GetCommand : ICommand
-{
-    public static string Name => "GET";
-    public string CommandType => "GET";
-    public string Key { get; set; } = string.Empty;
-    public CommandContext Context { get; set; } = new();
-    
+namespace codecrafters_redis.src.Commands;
+
+public record GetCommand : ICommand
+{    public string CommandType { get; } = "GET";
+    public string Key { get; set; } = string.Empty;    
 }

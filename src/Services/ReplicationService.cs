@@ -12,7 +12,6 @@ namespace codecrafters_redis.Services
         private Socket? _masterSocket;
         private SocketTransport? _masterTransport;
         private RedisConnection? _masterConnection;
-        private readonly ICommandContextFactory _contextFactory;
         private readonly ICommandQueue _commandQueue;
         private readonly SimpleEventBus _eventBus;
 
@@ -20,7 +19,6 @@ namespace codecrafters_redis.Services
         {
             _eventBus = eventBus;
             _commandQueue = commandQueue;
-            _contextFactory = new CommandContextFactory();
         }
 
         public async Task<bool> ConnectToMasterAsync(string masterHost, 

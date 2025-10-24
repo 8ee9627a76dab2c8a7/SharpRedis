@@ -1,8 +1,9 @@
-﻿namespace codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Commands.Abstractions;
 
-public class PingCommand : ICommand
+namespace codecrafters_redis.src.Commands;
+
+public record PingCommand : ICommand
 {
-    public static string Name => "PING";
-    public string CommandType => "PING";
-    public string? Message { get; set; }
+    public string CommandType { get; } = "PING";
+    public string? Message { get; init; }
 }

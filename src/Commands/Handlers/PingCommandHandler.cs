@@ -1,4 +1,6 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Application;
+using codecrafters_redis.src.Commands.Abstractions;
+using codecrafters_redis.src.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers
@@ -12,9 +14,13 @@ namespace codecrafters_redis.src.Commands.Handlers
             _logger = logger;
         }
 
-        public Task<string> HandleAsync(PingCommand command)
+        public Task<string> HandleAsync(PingCommand command, CommandExecutionContext context)
         {
-            _logger.LogDebug("Processing PING command with message: {Message}", command.Message);
+            _logger.LogDebug(
+                "Processing PING - Message: {Message}, Connection: {ConnectionId}, IsFromClient: {IsFromClient}",
+                command.Message,
+                context.ConnectionId,
+                context.IsFromClient);
 
             var response = string.IsNullOrEmpty(command.Message) ? "PONG" : command.Message;
             var respResponse = RespFormatter.SimpleString(response);
@@ -23,5 +29,8 @@ namespace codecrafters_redis.src.Commands.Handlers
 
             return Task.FromResult(respResponse);
         }
+
+        public Task<string> HandleAsync(ICommand command, CommandExecutionContext context) 
+            => HandleAsync((PingCommand) command, context);
     }
 }
