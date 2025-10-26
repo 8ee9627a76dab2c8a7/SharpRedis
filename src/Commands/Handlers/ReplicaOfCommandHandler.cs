@@ -26,7 +26,5 @@ public class ReplicaOfCommandHandler: ICommandHandler<ReplicaOfCommand>
     }
 
     public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    {
-        throw new NotImplementedException();
-    }
+    => HandleAsync((ReplicaOfCommand)command, context);
 }

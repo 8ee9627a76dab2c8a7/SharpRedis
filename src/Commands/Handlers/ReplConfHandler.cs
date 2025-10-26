@@ -39,8 +39,7 @@ public class ReplConfHandler : ICommandHandler<ReplConfCommand>
         return Task.FromResult(response);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    {
-        throw new NotImplementedException();
-    }
+    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context) 
+        => HandleAsync((ReplConfCommand)command, context);
+
 }

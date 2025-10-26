@@ -75,7 +75,5 @@ public class SetCommandHandler : ICommandHandler<SetCommand>
     }
 
     public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    {
-        throw new NotImplementedException();
-    }
+    => HandleAsync((SetCommand)command, context);
 }
