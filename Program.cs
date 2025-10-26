@@ -94,9 +94,6 @@ var host = Host.CreateDefaultBuilder(args)
 try
 {
     var serviceProvider = host.Services;
-    var testHandler = serviceProvider.GetKeyedService<ICommandHandler>("PING");
-    Console.WriteLine($"[TEST] Handler for PING: {(testHandler == null ? "NULL ❌" : "OK ✅")}");
-    Console.WriteLine($"[TEST] Handler type: {testHandler?.GetType().Name ?? "N/A"}");
     var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
     logger.LogInformation("Starting Redis Server with CQRS Architecture");
