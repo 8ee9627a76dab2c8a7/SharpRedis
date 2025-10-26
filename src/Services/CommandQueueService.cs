@@ -1,40 +1,32 @@
 ﻿using codecrafters_redis.src.Commands;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Channels;
-using System.Threading.Tasks;
 
 namespace codecrafters_redis.src.Services
 {
     public class CommandQueueService : ICommandQueue
     {
-        private static CommandQueueService? _instance;
+        private readonly Channel<CommandQueueItem> _channel;
 
-        public static CommandQueueService Instance => _instance ??= new CommandQueueService();
-
-        private readonly Channel<CommandWithContext> _channel;
-
-        private CommandQueueService() 
+        public CommandQueueService()
         {
-            _channel = Channel.CreateUnbounded<CommandWithContext>();
+            _channel = Channel.CreateUnbounded<CommandQueueItem>();
         }
 
-        public async Task EnqueueBatchAsync(IEnumerable<CommandWithContext> commands, 
-                                            CancellationToken cancellationToken)
+        public async Task EnqueueBatchAsync(
+            IEnumerable<CommandQueueItem> commands,
+            CancellationToken cancellationToken)
         {
             foreach (var command in commands)
             {
-                await _channel.Writer.WriteAsync(command);
+                await _channel.Writer.WriteAsync(command, cancellationToken);
             }
         }
 
-        public async Task<List<CommandWithContext>> DequeueBatchAsync(CancellationToken cancellationToken)
+        public async Task<List<CommandQueueItem>> DequeueBatchAsync(CancellationToken cancellationToken)
         {
-            var batch = new List<CommandWithContext>();
+            var batch = new List<CommandQueueItem>();
 
-            var firstCommand = await _channel.Reader.ReadAsync();
+            var firstCommand = await _channel.Reader.ReadAsync(cancellationToken);
             batch.Add(firstCommand);
 
             while (_channel.Reader.TryRead(out var nextCommand))

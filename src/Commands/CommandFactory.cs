@@ -1,14 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using codecrafters_redis.src.Commands.Abstractions;
 
 namespace codecrafters_redis.src.Commands
 {
-    public class RedisCommandFactory : ICommandFactory
+    public class CommandFactory : ICommandFactory
     {
-        public object CreateCommand(string commandName, List<string> args, CommandContext context)
+        public ICommand CreateCommand(string commandName, List<string> args)
         {
             return commandName switch
             {
@@ -17,8 +13,7 @@ namespace codecrafters_redis.src.Commands
                 {
                     Key = args.ElementAtOrDefault(0) ?? "",
                     Value = args.ElementAtOrDefault(1) ?? "",
-                    ExpiryMs = ParseExpiry(args),
-                    Context = context
+                    ExpiryMs = ParseExpiry(args)
                 },
                 "GET" => new GetCommand { Key = args.ElementAtOrDefault(0) ?? "" },
                 "ECHO" => new EchoCommand { Message = args.ElementAtOrDefault(0) ?? "" },
@@ -36,8 +31,7 @@ namespace codecrafters_redis.src.Commands
                 "PSYNC" => new PsyncCommand
                 {
                     ReplicationId = args.ElementAtOrDefault(0) ?? "",
-                    Offset = ParseOffset(args.ElementAtOrDefault(1)),
-                    Context = context
+                    Offset = ParseOffset(args.ElementAtOrDefault(1))
                 },
                 _ => throw new ArgumentException($"Unknown command: {commandName}")
             };

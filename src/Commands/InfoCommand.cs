@@ -1,8 +1,9 @@
-﻿namespace codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Commands.Abstractions;
 
-public class InfoCommand : ICommand
+namespace codecrafters_redis.src.Commands;
+
+public record InfoCommand : ICommand
 {
-    public static string Name => "INFO";
-    public string CommandType => "INFO";
-    public string? Section { get; set; }
+    public string CommandType { get; } = "INFO";
+    public string? Section { get; init; } = "replication";
 }

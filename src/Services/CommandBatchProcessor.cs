@@ -1,4 +1,5 @@
-﻿using codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Application;
+using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.EventBus;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,21 +10,18 @@ namespace codecrafters_redis.src.Services
     public class CommandBatchProcessor : IDisposable
     {
         private readonly ICommandQueue _queue;
-        private readonly IRedisCommandService _commandProcessor;
-        private readonly ICommandContextFactory _contextFactory;
+        private readonly ICommandDispatcher _dispatcher;
         private readonly ILogger<CommandBatchProcessor>? _logger;
         private CancellationTokenSource? _cancellationTokenSource;
         private Task? _processingTask;
 
         public CommandBatchProcessor(
             ICommandQueue queue,
-            IRedisCommandService commandProcessor,
-            ICommandContextFactory contextFactory,
+            ICommandDispatcher dispatcher,
             ILogger<CommandBatchProcessor>? logger = null)
         {
             _queue = queue ?? throw new ArgumentNullException(nameof(queue));
-            _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
-            _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(_dispatcher));
             _logger = logger;
         }
 
@@ -59,13 +57,19 @@ namespace codecrafters_redis.src.Services
                         {
                             _logger?.LogDebug($"[DEBUG] Processing command: {string.Join(" ", item.Command)}");
 
-                            CommandContext context = item.IsFromClient
-                                ? _contextFactory.CreateClientContext(item.Connection)
-                                : _contextFactory.CreateReplicaContext(item.Connection);
+                            var context = item.IsFromClient
+                               ? CommandExecutionContext.ForClient(item.Connection)
+                               : CommandExecutionContext.ForReplica(item.Connection);
 
-                            var response = await _commandProcessor.ProcessCommandAsync(item.Command, context, cancellationToken);
+                            var commandType = item.Command[0].ToUpper();
+                            var args = item.Command.Skip(1).ToList();
 
-                            // ✅ Debug temporaire
+                            var response = await _dispatcher.DispatchAsync(
+                                commandType,
+                                args,
+                                context,
+                                cancellationToken);
+
                             _logger?.LogDebug($"[DEBUG] Command response: '{response}' (length: {response?.Length ?? 0})");
                             _logger?.LogDebug($"[DEBUG] IsFromClient: {item.IsFromClient}");
                             _logger?.LogDebug($"[DEBUG] Connection exists: {item.Connection != null}");
@@ -82,9 +86,6 @@ namespace codecrafters_redis.src.Services
                             {
                                 _logger?.LogDebug($"[DEBUG] NOT sending response - conditions not met");
                             }
-
-
-
 
                             _logger?.LogDebug($"[DEBUG] Processed command: {string.Join(" ", item.Command)}");
                         }

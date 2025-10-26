@@ -12,7 +12,6 @@ namespace codecrafters_redis.Services
         private Socket? _masterSocket;
         private SocketTransport? _masterTransport;
         private RedisConnection? _masterConnection;
-        private readonly ICommandContextFactory _contextFactory;
         private readonly ICommandQueue _commandQueue;
         private readonly SimpleEventBus _eventBus;
 
@@ -20,7 +19,6 @@ namespace codecrafters_redis.Services
         {
             _eventBus = eventBus;
             _commandQueue = commandQueue;
-            _contextFactory = new CommandContextFactory();
         }
 
         public async Task<bool> ConnectToMasterAsync(string masterHost, 
@@ -184,13 +182,9 @@ namespace codecrafters_redis.Services
                         }
                         else
                         {
-                            var commandWithContext = new CommandWithContext
-                            {
-                                Command = command,
-                                Connection = _masterConnection,
-                                IsFromClient = false
-                            };
-                            await _commandQueue.EnqueueBatchAsync(new[] { commandWithContext }, cancellationToken);
+                            var cmd = new CommandQueueItem(command, _masterConnection, true);
+
+                            await _commandQueue.EnqueueBatchAsync(new[] { cmd }, cancellationToken);
                             Console.WriteLine($"[DEBUG] Enqueued command {command[0]} to queue");
                         }
                     }

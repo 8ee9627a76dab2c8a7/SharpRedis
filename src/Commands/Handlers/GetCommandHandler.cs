@@ -1,4 +1,6 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Application;
+using codecrafters_redis.src.Commands.Abstractions;
+using codecrafters_redis.src.Protocol;
 using codecrafters_redis.src.Services;
 using Microsoft.Extensions.Logging;
 
@@ -7,32 +9,31 @@ namespace codecrafters_redis.src.Commands.Handlers;
 public class GetCommandHandler : ICommandHandler<GetCommand>
 {
     private readonly ILogger<GetCommandHandler> _logger;
-
-    public GetCommandHandler(ILogger<GetCommandHandler> logger)
+    private readonly ICacheService _cacheService;
+    public GetCommandHandler(ILogger<GetCommandHandler> logger, ICacheService cacheService)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _cacheService = cacheService ?? throw new ArgumentNullException(nameof(cacheService));
     }
 
-    public Task<string> HandleAsync(GetCommand command)
+    public Task<string> HandleAsync(GetCommand command, 
+                                    CommandExecutionContext context)
     {
         if (string.IsNullOrEmpty(command.Key))
             return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'get' command"));
 
-        string key = command.Key;
-        _logger.LogDebug($"[DEBUG] === GET COMMAND DEBUG ===");
-        _logger.LogDebug($"[DEBUG] Looking for key: '{key}'");
-        _logger.LogDebug($"[DEBUG] Cache instance ID: {CacheService.Instance.GetHashCode()}");
-        _logger.LogDebug($"[DEBUG] Total keys in cache: {CacheService.Instance.Count}");
-        _logger.LogDebug($"[DEBUG] All keys: [{string.Join(", ", CacheService.Instance.GetAllKeys())}]");
-
-        var value = CacheService.Instance.Get(key);
-        _logger.LogDebug($"[DEBUG] GET '{key}' from singleton cache: {value ?? "null"}");
-
-        if (value != null)
+        if (string.IsNullOrEmpty(command.Key))
         {
-            return Task.FromResult(RespFormatter.BulkString(value));
+            _logger.LogWarning("GET received with empty key from {ConnectionId}", context.ConnectionId);
+            return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'get' command"));
         }
+
+        var value = _cacheService.Get(command.Key);
+        _logger.LogDebug("GET {Key} from cache: {Value}", command.Key, value ?? "(null)");
 
         return Task.FromResult(RespFormatter.BulkString(value));
     }
+
+    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
+    => HandleAsync((GetCommand)command, context);
 }

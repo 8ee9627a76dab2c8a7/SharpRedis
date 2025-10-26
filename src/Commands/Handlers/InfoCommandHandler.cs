@@ -1,4 +1,7 @@
-﻿using codecrafters_redis.src.Protocol;
+﻿using codecrafters_redis.src.Application;
+using codecrafters_redis.src.Commands.Abstractions;
+using codecrafters_redis.src.EventBus.Events;
+using codecrafters_redis.src.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
@@ -12,7 +15,7 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
         _isReplica = isReplica;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
-    public Task<string> HandleAsync(InfoCommand command)
+    public Task<string> HandleAsync(InfoCommand command, CommandExecutionContext context)
     {
 
         var section = command.Section?.ToLower() ?? "default";
@@ -60,5 +63,10 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
         };
 
         return RespFormatter.BulkString(current);
+    }
+
+    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
+    {
+        throw new NotImplementedException();
     }
 }

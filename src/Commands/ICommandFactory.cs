@@ -1,6 +1,8 @@
-﻿namespace codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Commands.Abstractions;
+
+namespace codecrafters_redis.src.Commands;
 
 public interface ICommandFactory
 {
-   object CreateCommand(string commandType, List<string> args, CommandContext context);
+    ICommand CreateCommand(string commandType, List<string> args);
 }

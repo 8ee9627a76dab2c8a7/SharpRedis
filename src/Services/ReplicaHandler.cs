@@ -1,4 +1,5 @@
-﻿using codecrafters_redis.src.Commands;
+﻿using codecrafters_redis.src.Application;
+using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.Protocol;
 using Microsoft.Extensions.Logging;
 
@@ -7,32 +8,25 @@ namespace codecrafters_redis.src.Services;
 public class ReplicaHandler : IDisposable
 {
     private readonly RedisConnection _connection;
-    private readonly IRedisCommandService _commandProcessor;
-    private readonly CommandContextFactory _factory;
+    private readonly ICommandDispatcher _dispatcher;
     private readonly ILogger<ReplicaHandler> _logger;
     private volatile bool _disposed = false;
     public string ConnectionId => _connection.ConnectionId;
 
     public ReplicaHandler(
         RedisConnection connection,
-        IRedisCommandService commandProcessor,
-        CommandContextFactory factory,
+        ICommandDispatcher dispatcher,
         ILogger<ReplicaHandler> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
-        _commandProcessor = commandProcessor ?? throw new ArgumentNullException(nameof(commandProcessor));
-        _factory = factory ?? throw new ArgumentNullException(nameof(factory));
-
-        Console.WriteLine($"[TRACE] ReplicaHandler created with connection to: {connection.ConnectionId}");
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
     }
 
     public bool IsConnected => !_disposed && _connection.IsConnected;
 
     public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
     {
-        var context = _factory.CreateReplicaContext(_connection);
-        _logger.LogDebug($"[DEBUG] Context replica: {context.IsFromClient}");
 
         try
         {
@@ -48,9 +42,19 @@ public class ReplicaHandler : IDisposable
 
                 _logger.LogDebug($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
 
-                var response = await _commandProcessor.ProcessCommandAsync(command, context, cancellationToken);
+                var context = CommandExecutionContext.ForReplica(_connection);
 
-                _logger.LogDebug($"[DEBUG] Replica processed command: {string.Join(" ", command)}");
+                var commandType = command[0].ToUpper();
+                var args = command.Skip(1).ToList();
+
+                var response = await _dispatcher.DispatchAsync(
+                    commandType,
+                    args,
+                    context,
+                    cancellationToken);
+
+                _logger.LogDebug("Replica processed command: {Command}",
+                    string.Join(" ", command));
             }
 
             return true;
