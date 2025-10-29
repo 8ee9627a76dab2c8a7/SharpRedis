@@ -4,6 +4,7 @@ using codecrafters_redis.src.Transport;
 using codecrafters_redis.src.EventBus;
 using System.Net.Sockets;
 using System.Text;
+using codecrafters_redis.src.Replication;
 
 namespace codecrafters_redis.Services
 {
@@ -14,11 +15,16 @@ namespace codecrafters_redis.Services
         private RedisConnection? _masterConnection;
         private readonly ICommandQueue _commandQueue;
         private readonly SimpleEventBus _eventBus;
+        private readonly ReplicaState _replicaState;
 
-        public ReplicationService(SimpleEventBus eventBus, ICommandQueue commandQueue)
+        public ReplicationService(
+            SimpleEventBus eventBus, 
+            ICommandQueue commandQueue,
+            ReplicaState replicaState)
         {
             _eventBus = eventBus;
             _commandQueue = commandQueue;
+            _replicaState = replicaState;
         }
 
         public async Task<bool> ConnectToMasterAsync(string masterHost, 
@@ -103,7 +109,7 @@ namespace codecrafters_redis.Services
                 Console.WriteLine("[DEBUG] RDB file received and ignored");
 
                 Console.WriteLine("[DEBUG] Redis connection ready for commands");
-                await Task.Delay(100, cancellationToken);
+                //await Task.Delay(100, cancellationToken);
                 _ = Task.Run(async () => await ListenToMasterAsync(cancellationToken));
 
                 return true;
@@ -162,30 +168,38 @@ namespace codecrafters_redis.Services
 
                 while (!cancellationToken.IsCancellationRequested && _masterConnection.IsConnected)
                 {
-                    var allCommands = await _masterConnection.ReadAllAvailableCommandsAsync();
+                    var commandsWithSize = await _masterConnection.ReadAllAvailableCommandsWithSizeAsync();
 
-                    if (allCommands == null || allCommands.Count == 0)
+                    if (commandsWithSize == null || commandsWithSize.Count == 0)
                     {
                         Console.WriteLine("[DEBUG] No commands received, master disconnected");
                         break;
                     }
 
-                    foreach (var command in allCommands)
+                    foreach (var command in commandsWithSize)
                     {
-                        Console.WriteLine($"[DEBUG] Master sent command: {command[0]} with args: [{string.Join(", ", command.Skip(1))}]");
-
-                        if (command[0].ToUpper() == "REPLCONF" && command.Count >= 3 &&
-                            command[1].ToUpper() == "GETACK" && command[2] == "*")
+                        Console.WriteLine($"[DEBUG] Master sent command: {command.Command[0]} with args: [{string.Join(", ", command.Command.Skip(1))}]");
+                        
+                        if (command.Command[0].ToUpper() == "REPLCONF" && 
+                            command.Command.Count >= 3 &&
+                            command.Command[1].ToUpper() == "GETACK" && 
+                            command.Command[2] == "*")
                         {
-                            Console.WriteLine("[DEBUG] Handling REPLCONF GETACK directly - bypassing queue");
-                            await SendResponseDirectlyToMaster("*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n");
+                            long currentOffset = _replicaState.GetOffset();
+                            Console.WriteLine($"[DEBUG] Current offset: {currentOffset}");
+
+                            string response = FormatReplConfAck(currentOffset);
+                            await SendResponseDirectlyToMaster(response);
+                            _replicaState.IncrementOffset(command.ByteSize);
                         }
                         else
                         {
-                            var cmd = new CommandQueueItem(command, _masterConnection, true);
+                            var cmd = new CommandQueueItem(command.Command, _masterConnection, true);
 
                             await _commandQueue.EnqueueBatchAsync(new[] { cmd }, cancellationToken);
-                            Console.WriteLine($"[DEBUG] Enqueued command {command[0]} to queue");
+                            Console.WriteLine($"[DEBUG] Enqueued command {command.Command[0]} to queue");
+
+                            _replicaState.IncrementOffset(command.ByteSize);
                         }
                     }
                 }
@@ -197,6 +211,12 @@ namespace codecrafters_redis.Services
             }
 
             Console.WriteLine("[DEBUG] Stopped listening to master");
+        }
+
+        private string FormatReplConfAck(long offset)
+        {
+            string offsetStr = offset.ToString();
+            return $"*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n${offsetStr.Length}\r\n{offsetStr}\r\n";
         }
 
         private async Task SendResponseDirectlyToMaster(string response)

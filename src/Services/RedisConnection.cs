@@ -38,6 +38,11 @@ public class RedisConnection : IDisposable
         return await _respReader.ReadAllAvailableCommandsAsync();
     }
 
+    public async Task<List<RespCommand>> ReadAllAvailableCommandsWithSizeAsync()
+    {
+        return await _respReader.ReadAllAvailableCommandsWithSizeAsync();
+    }
+
     public async Task WriteResponseAsync(string response, CancellationToken cancellationToken)
     {
         if (_disposed) return;
@@ -67,50 +72,8 @@ public class RedisConnection : IDisposable
 
     public async Task<byte[]> ReceiveRdbFileAsync()
     {
-        try
-        {
-            Console.WriteLine("[DEBUG] ReceiveRdbFileAsync - Starting");
-            ReadResult result = await _transport.ReceiveReader.ReadAsync();
-            var buffer = result.Buffer;
 
-            Console.WriteLine($"[DEBUG] ReceiveRdbFileAsync - Buffer length: {buffer.Length}");
-            var allData = buffer.ToArray();
-
-            string dataString = Encoding.UTF8.GetString(allData);
-
-            Console.WriteLine($"[DEBUG] ReceiveRdbFileAsync - Data preview: {dataString.Substring(0, Math.Min(50, dataString.Length)).Replace("\r\n", "\\r\\n")}");
-
-
-            int headerEnd = dataString.IndexOf("\r\n");
-            if (headerEnd == -1)
-            {
-                Console.WriteLine("[ERROR] No \\r\\n found in data!");
-                throw new InvalidOperationException("RDB header delimiter not found");
-            }
-            string sizeLine = dataString.Substring(0, headerEnd);
-
-            Console.WriteLine($"[DEBUG] ReceiveRdbFileAsync - Header: {sizeLine}");
-            int rdbSize = int.Parse(sizeLine.Substring(1));
-
-            int totalRdbBytes = (headerEnd + 2) + rdbSize;
-
-            Console.WriteLine($"[DEBUG] ReceiveRdbFileAsync - RDB size: {rdbSize}, Total to consume: {totalRdbBytes}, Buffer has: {buffer.Length}");
-
-            byte[] rdbData = new byte[rdbSize];
-            Array.Copy(allData, headerEnd + 2, rdbData, 0, rdbSize);
-
-            var consumed = buffer.GetPosition(totalRdbBytes);
-            _transport.ReceiveReader.AdvanceTo(consumed);
-
-            return rdbData;
-        }
-        catch (Exception ex)
-        {
-
-            Console.WriteLine($"[ERROR] ReceiveRdbFileAsync failed: {ex.Message}");
-            Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
-            throw;
-        }
+        return await _respReader.ReadRdbFileAsync();
     }
 
     public void Dispose()

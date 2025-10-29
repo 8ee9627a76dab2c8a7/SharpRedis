@@ -4,6 +4,7 @@ using codecrafters_redis.src.Commands.Abstractions;
 using codecrafters_redis.src.Commands.Handlers;
 using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.Models;
+using codecrafters_redis.src.Replication;
 using codecrafters_redis.src.ReplicationManager;
 using codecrafters_redis.src.Server;
 using codecrafters_redis.src.Services;
@@ -21,6 +22,7 @@ var host = Host.CreateDefaultBuilder(args)
 
         // Infrastructure services
         services.AddSingleton<SimpleEventBus>();
+        services.AddSingleton<ReplicaState>();
         services.AddSingleton<ICacheService, CacheService>();
         services.AddSingleton<RdbService>();
         services.AddSingleton<ICommandQueue, CommandQueueService>();
