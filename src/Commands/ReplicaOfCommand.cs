@@ -4,7 +4,6 @@ namespace codecrafters_redis.src.Commands;
 
 public class ReplicaOfCommand : ICommand
 {
-    public static string Name => "REPLICAOF";
     public string CommandType => "REPLICAOF";
 
     public string MasterHost { get; set; } = string.Empty;
