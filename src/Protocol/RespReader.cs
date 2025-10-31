@@ -128,48 +128,77 @@ namespace codecrafters_redis.src.Protocol
 
         public async Task<byte[]> ReadRdbFileAsync()
         {
+
+            Console.WriteLine("[DEBUG] ReadRdbFileAsync - WAITING FOR SEMAPHORE");  // ← AJOUTER
             await _readSemaphore.WaitAsync();
+            Console.WriteLine("[DEBUG] ReadRdbFileAsync - SEMAPHORE ACQUIRED");
             try
             {
                 Console.WriteLine("[DEBUG] ReadRdbFileAsync - Starting");
-                ReadResult result = await _reader.ReadAsync();
-                var buffer = result.Buffer;
-
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
-                var allData = buffer.ToArray();
-
-                string dataString = Encoding.UTF8.GetString(allData);
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Data preview: {dataString.Substring(0, Math.Min(50, dataString.Length)).Replace("\r\n", "\\r\\n")}");
-
-                int headerEnd = dataString.IndexOf("\r\n");
-                if (headerEnd == -1)
+                if (!_reader.TryRead(out ReadResult result))
                 {
-                    Console.WriteLine("[ERROR] No \\r\\n found in data!");
+                    
+                    result = await _reader.ReadAsync();
+                }
+                var buffer = result.Buffer;
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
+
+                var reader = new SequenceReader<byte>(buffer);
+
+                // 1. Lire le header
+                if (!reader.TryReadTo(out ReadOnlySequence<byte> headerBytes, (byte)'\n'))
+                {
                     throw new InvalidOperationException("RDB header delimiter not found");
                 }
 
-                string sizeLine = dataString.Substring(0, headerEnd);
+                string sizeLine = Encoding.UTF8.GetString(headerBytes).TrimEnd('\r');
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Header: {sizeLine}");
+
+                if (!sizeLine.StartsWith("$"))
+                {
+                    throw new InvalidOperationException($"Invalid RDB header: {sizeLine}");
+                }
+
                 int rdbSize = int.Parse(sizeLine.Substring(1));
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize} bytes");
 
-                int totalRdbBytes = (headerEnd + 2) + rdbSize;
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize}, Total to consume: {totalRdbBytes}, Buffer has: {buffer.Length}");
+                // 2. Vérifier qu'on a assez de données APRÈS le header
+                if (reader.Remaining < rdbSize)
+                {
+                    throw new InvalidOperationException($"Not enough data for RDB. Need {rdbSize}, have {reader.Remaining}");
+                }
 
-                byte[] rdbData = new byte[rdbSize];
-                Array.Copy(allData, headerEnd + 2, rdbData, 0, rdbSize);
+                // 3. Extraire les bytes du RDB depuis la position actuelle du reader
+                var rdbSlice = reader.UnreadSequence.Slice(0, rdbSize);
+                //             ↑
+                //             UnreadSequence = ce qui reste à lire depuis la position actuelle
+                byte[] rdbData = rdbSlice.ToArray();
 
-                var consumed = buffer.GetPosition(totalRdbBytes);
-                _reader.AdvanceTo(consumed);
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Extracted {rdbData.Length} bytes of RDB data");
+
+                // 4. Avancer le reader de rdbSize bytes
+                reader.Advance(rdbSize);
+                //     ↑
+                //     Avancer depuis la position actuelle
+
+                // 5. Dire au PipeReader où on est maintenant
+                _reader.AdvanceTo(reader.Position);
+                //                ↑
+                //                Position finale du SequenceReader
+
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Advanced reader. Remaining: {reader.Remaining} bytes");
 
                 return rdbData;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] ReadRdbFileAsync failed: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
             finally
             {
+                Console.WriteLine("[DEBUG] ReadRdbFileAsync - RELEASING SEMAPHORE");
                 _readSemaphore.Release();
             }
         }
