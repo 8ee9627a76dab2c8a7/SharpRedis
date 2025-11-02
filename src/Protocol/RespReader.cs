@@ -142,22 +142,17 @@ namespace codecrafters_redis.src.Protocol
 
         public async Task<byte[]> ReadRdbFileAsync()
         {
-            Console.WriteLine("[DEBUG] ReadRdbFileAsync - WAITING FOR SEMAPHORE");
             await _readSemaphore.WaitAsync();
-            Console.WriteLine("[DEBUG] ReadRdbFileAsync - SEMAPHORE ACQUIRED");
             try
             {
                 Console.WriteLine("[DEBUG] ReadRdbFileAsync - Starting");
 
-                // Le buffer contient déjà les données après ReadCommandAsync
-                // On fait juste un ReadAsync qui retournera immédiatement avec les données disponibles
                 ReadResult result = await _reader.ReadAsync();
                 var buffer = result.Buffer;
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
 
                 var reader = new SequenceReader<byte>(buffer);
 
-                // 1. Lire le header RDB ($88\r\n)
                 if (!reader.TryReadTo(out ReadOnlySequence<byte> headerBytes, (byte)'\n'))
                 {
                     throw new InvalidOperationException("RDB header delimiter not found");
@@ -174,21 +169,17 @@ namespace codecrafters_redis.src.Protocol
                 int rdbSize = int.Parse(sizeLine.Substring(1));
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize} bytes");
 
-                // 2. Vérifier qu'on a assez de données APRÈS le header
                 if (reader.Remaining < rdbSize)
                 {
                     throw new InvalidOperationException($"Not enough data for RDB. Need {rdbSize}, have {reader.Remaining}");
                 }
 
-                // 3. Extraire les bytes du RDB
                 var rdbSlice = reader.UnreadSequence.Slice(0, rdbSize);
                 byte[] rdbData = rdbSlice.ToArray();
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Extracted {rdbData.Length} bytes of RDB data");
 
-                // 4. Avancer le reader de rdbSize bytes
                 reader.Advance(rdbSize);
 
-                // 5. Indiquer au PipeReader qu'on a consommé jusqu'à cette position
                 _reader.AdvanceTo(reader.Position, reader.Position);
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Advanced reader. Remaining: {reader.Remaining} bytes");
 
