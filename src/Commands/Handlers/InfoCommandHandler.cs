@@ -66,7 +66,5 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
     }
 
     public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    {
-        throw new NotImplementedException();
-    }
+    => HandleAsync((InfoCommand)command, context);
 }

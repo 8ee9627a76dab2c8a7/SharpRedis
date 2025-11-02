@@ -77,10 +77,14 @@ var host = Host.CreateDefaultBuilder(args)
             });
 
         services.AddKeyedSingleton<ICommandHandler>("REPLICAOF",
-            (sp, key) => sp.GetRequiredService<ReplicaOfCommandHandler>());
+            (sp, key) =>
+            {
+                var logger = sp.GetRequiredService<ILogger<ReplicaOfCommandHandler>>();
+                return new ReplicaOfCommandHandler(logger);
+            });
 
         services.AddKeyedSingleton<ICommandHandler>("REPLCONF",
-            (sp, key) => sp.GetRequiredService<ReplConfHandler>());
+            (sp, key) => new ReplConfHandler());
 
         services.AddKeyedSingleton<ICommandHandler>("PSYNC",
             (sp, key) =>
@@ -92,8 +96,6 @@ var host = Host.CreateDefaultBuilder(args)
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 return new PsyncCommandHandler(replicationManager, dispatcher, rdbService, logger, loggerFactory);
             });
-
-        // Logging
         services.AddLogging();
     })
     .Build();
