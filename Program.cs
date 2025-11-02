@@ -52,10 +52,21 @@ var host = Host.CreateDefaultBuilder(args)
             (sp, key) => new EchoCommandHandler(sp.GetRequiredService<ILogger<EchoCommandHandler>>()));
 
         services.AddKeyedSingleton<ICommandHandler>("GET",
-            (sp, key) => sp.GetRequiredService<GetCommandHandler>());
+            (sp, key) =>
+            {
+                var cacheService = sp.GetRequiredService<ICacheService>();
+                var logger = sp.GetRequiredService<ILogger<GetCommandHandler>>();
+                return new GetCommandHandler(logger, cacheService);
+            });
 
         services.AddKeyedSingleton<ICommandHandler>("SET",
-            (sp, key) => sp.GetRequiredService<SetCommandHandler>());
+            (sp, key) =>
+            {
+                var cacheService = sp.GetRequiredService<ICacheService>();
+                var serviceBus = sp.GetRequiredService<SimpleEventBus>();
+                var logger = sp.GetRequiredService<ILogger<SetCommandHandler>>();
+                return new SetCommandHandler(serviceBus, cacheService, logger);
+            });
 
         services.AddKeyedSingleton<ICommandHandler>("INFO",
             (sp, key) =>
@@ -66,10 +77,14 @@ var host = Host.CreateDefaultBuilder(args)
             });
 
         services.AddKeyedSingleton<ICommandHandler>("REPLICAOF",
-            (sp, key) => sp.GetRequiredService<ReplicaOfCommandHandler>());
+            (sp, key) =>
+            {
+                var logger = sp.GetRequiredService<ILogger<ReplicaOfCommandHandler>>();
+                return new ReplicaOfCommandHandler(logger);
+            });
 
         services.AddKeyedSingleton<ICommandHandler>("REPLCONF",
-            (sp, key) => sp.GetRequiredService<ReplConfHandler>());
+            (sp, key) => new ReplConfHandler());
 
         services.AddKeyedSingleton<ICommandHandler>("PSYNC",
             (sp, key) =>
@@ -81,14 +96,6 @@ var host = Host.CreateDefaultBuilder(args)
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 return new PsyncCommandHandler(replicationManager, dispatcher, rdbService, logger, loggerFactory);
             });
-
-        // Enregistrez les handlers concrets pour injection
-        services.AddSingleton<GetCommandHandler>();
-        services.AddSingleton<SetCommandHandler>();
-        services.AddSingleton<ReplicaOfCommandHandler>();
-        services.AddSingleton<ReplConfHandler>();
-
-        // Logging
         services.AddLogging();
     })
     .Build();

@@ -8,7 +8,7 @@ namespace codecrafters_redis.src.Services
     {
         private readonly ConcurrentDictionary<string, CacheItem> _cache;
         private readonly ILogger<CacheService> _logger;
-        private CacheService(ILogger<CacheService> logger)
+        public CacheService(ILogger<CacheService> logger)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _cache = new ConcurrentDictionary<string, CacheItem>();

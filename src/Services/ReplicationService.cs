@@ -104,12 +104,13 @@ namespace codecrafters_redis.Services
                 var replconfPsyncResponse = await _masterConnection.ReadCommandAsync(cancellationToken);
                 Console.WriteLine($"Master response to PSYNC: {string.Join(" ", replconfPsyncResponse ?? new List<string> { "NULL" })}");
 
+                Console.WriteLine($"[DEBUG] BEFORE RDB read - checking buffer state");
+
                 Console.WriteLine("[DEBUG] Reading RDB file with raw socket...");
                 await ReceiveRdbFileAsync(_masterConnection);
                 Console.WriteLine("[DEBUG] RDB file received and ignored");
 
                 Console.WriteLine("[DEBUG] Redis connection ready for commands");
-                //await Task.Delay(100, cancellationToken);
                 _ = Task.Run(async () => await ListenToMasterAsync(cancellationToken));
 
                 return true;
@@ -194,7 +195,7 @@ namespace codecrafters_redis.Services
                         }
                         else
                         {
-                            var cmd = new CommandQueueItem(command.Command, _masterConnection, true);
+                            var cmd = new CommandQueueItem(command.Command, _masterConnection, false);
 
                             await _commandQueue.EnqueueBatchAsync(new[] { cmd }, cancellationToken);
                             Console.WriteLine($"[DEBUG] Enqueued command {command.Command[0]} to queue");

@@ -24,7 +24,7 @@ namespace codecrafters_redis.src.Protocol
             try
             {
                 Console.WriteLine($"[DEBUG] {_connectionId} - RespReader waiting for data...");
-            
+
                 while (true)
                 {
                     ReadResult result = await _reader.ReadAsync();
@@ -39,13 +39,16 @@ namespace codecrafters_redis.src.Protocol
                     ReadOnlySequence<byte> buffer = result.Buffer;
                     SequencePosition consumed = buffer.Start;
                     SequencePosition examined = buffer.End;
+                    List<string>? command = null;
 
                     try
                     {
-                        if (_respParser.TryParseRESP(ref buffer, out var command, out int bytesConsumed))
+                        if (_respParser.TryParseRESP(ref buffer, out command, out int bytesConsumed))
                         {
                             consumed = buffer.Start;
                             Console.WriteLine($"[DEBUG] Connection {_connectionId} - Parsed command: {string.Join(" ", command)}");
+                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Bytes consumed: {bytesConsumed}");
+                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Buffer remaining after parse: {buffer.Length}");
                             return command;
                         }
                         else
@@ -56,7 +59,18 @@ namespace codecrafters_redis.src.Protocol
                     }
                     finally
                     {
-                        _reader.AdvanceTo(consumed, examined);
+                        Console.WriteLine($"[DEBUG] {_connectionId} - Finally block: command={(command == null ? "null" : string.Join(" ", command))}");
+
+                        // Si c'est FULLRESYNC, ne pas examiner au-delà du consumed
+                        if (command != null && command.Count > 0 && command[0].StartsWith("FULLRESYNC", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Console.WriteLine($"[DEBUG] {_connectionId} - FULLRESYNC detected, keeping buffer for RDB");
+                            _reader.AdvanceTo(consumed, consumed);
+                        }
+                        else
+                        {
+                            _reader.AdvanceTo(consumed, examined);
+                        }
                     }
 
                     if (result.IsCompleted)
@@ -123,7 +137,7 @@ namespace codecrafters_redis.src.Protocol
             {
                 _readSemaphore.Release();
             }
-            
+
         }
 
         public async Task<byte[]> ReadRdbFileAsync()
@@ -132,44 +146,54 @@ namespace codecrafters_redis.src.Protocol
             try
             {
                 Console.WriteLine("[DEBUG] ReadRdbFileAsync - Starting");
+
                 ReadResult result = await _reader.ReadAsync();
                 var buffer = result.Buffer;
-
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
-                var allData = buffer.ToArray();
 
-                string dataString = Encoding.UTF8.GetString(allData);
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Data preview: {dataString.Substring(0, Math.Min(50, dataString.Length)).Replace("\r\n", "\\r\\n")}");
+                var reader = new SequenceReader<byte>(buffer);
 
-                int headerEnd = dataString.IndexOf("\r\n");
-                if (headerEnd == -1)
+                if (!reader.TryReadTo(out ReadOnlySequence<byte> headerBytes, (byte)'\n'))
                 {
-                    Console.WriteLine("[ERROR] No \\r\\n found in data!");
                     throw new InvalidOperationException("RDB header delimiter not found");
                 }
 
-                string sizeLine = dataString.Substring(0, headerEnd);
+                string sizeLine = Encoding.UTF8.GetString(headerBytes).TrimEnd('\r');
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Header: {sizeLine}");
+
+                if (!sizeLine.StartsWith("$"))
+                {
+                    throw new InvalidOperationException($"Invalid RDB header: {sizeLine}");
+                }
+
                 int rdbSize = int.Parse(sizeLine.Substring(1));
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize} bytes");
 
-                int totalRdbBytes = (headerEnd + 2) + rdbSize;
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize}, Total to consume: {totalRdbBytes}, Buffer has: {buffer.Length}");
+                if (reader.Remaining < rdbSize)
+                {
+                    throw new InvalidOperationException($"Not enough data for RDB. Need {rdbSize}, have {reader.Remaining}");
+                }
 
-                byte[] rdbData = new byte[rdbSize];
-                Array.Copy(allData, headerEnd + 2, rdbData, 0, rdbSize);
+                var rdbSlice = reader.UnreadSequence.Slice(0, rdbSize);
+                byte[] rdbData = rdbSlice.ToArray();
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Extracted {rdbData.Length} bytes of RDB data");
 
-                var consumed = buffer.GetPosition(totalRdbBytes);
-                _reader.AdvanceTo(consumed);
+                reader.Advance(rdbSize);
+
+                _reader.AdvanceTo(reader.Position, reader.Position);
+                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Advanced reader. Remaining: {reader.Remaining} bytes");
 
                 return rdbData;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] ReadRdbFileAsync failed: {ex.Message}");
+                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
             finally
             {
+                Console.WriteLine("[DEBUG] ReadRdbFileAsync - RELEASING SEMAPHORE");
                 _readSemaphore.Release();
             }
         }

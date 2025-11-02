@@ -29,5 +29,7 @@ public class EchoCommandHandler : ICommandHandler<EchoCommand>
     }
 
     Task<string> ICommandHandler.HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((EchoCommand)command, context);
+    {
+        return HandleAsync((EchoCommand)command, context);
+    }
 }
