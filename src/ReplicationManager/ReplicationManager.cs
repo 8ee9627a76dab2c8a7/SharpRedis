@@ -1,14 +1,19 @@
 ﻿using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.EventBus.Events;
+using codecrafters_redis.src.Protocol;
+using codecrafters_redis.src.Replication;
 using codecrafters_redis.src.Services;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Text;
+using System.Threading.Channels;
 
 namespace codecrafters_redis.src.ReplicationManager;
 
 public class ReplicationManager : IReplicationManager, IDisposable
 {
     private readonly ConcurrentBag<ReplicaHandler> _connectedReplicas = new();
+    private readonly ReplicaState _replicaState;
     private readonly ILogger<ReplicationManager> _logger;
     private readonly SimpleEventBus _eventBus;
     private readonly CancellationTokenSource _cancellationTokenSource;
@@ -19,15 +24,18 @@ public class ReplicationManager : IReplicationManager, IDisposable
 
     public ReplicationManager(
        SimpleEventBus eventBus,
-       ILogger<ReplicationManager> logger)
+       ILogger<ReplicationManager> logger,
+       ReplicaState replicaState)
     {
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _replicaState = replicaState ?? throw new ArgumentNullException(nameof(replicaState));
 
         _cancellationTokenSource = new CancellationTokenSource();
         _replicationId = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
         _eventBus.Subscribe(OnCommandExecuted);
         _logger.LogInformation("ReplicationManager initialized with ID: {ReplicationId}", _replicationId);
+        _replicaState = replicaState;
     }
 
     public string GetReplicationId() => _replicationId;
@@ -143,11 +151,81 @@ public class ReplicationManager : IReplicationManager, IDisposable
         {
             await Task.WhenAll(propagationTasks);
             _logger.LogDebug($"[DEBUG] Propagation completed to {replicasSnapshot.Count} replicas");
+
+            var fullCommand = new[] { evt.CommandName }.Concat(evt.Args ?? new List<string>()).ToArray();
+
+            var respCommand = RespFormatter.FormatCommand(fullCommand);
+
+            int commandSize = Encoding.UTF8.GetByteCount(respCommand);
+
+            _replicaState.IncrementOffset(commandSize);
+
+            _logger.LogDebug($"[DEBUG] Master offset incremented by {commandSize} bytes");
         }
         catch (Exception ex)
         {
             _logger.LogError($"[ERROR] Error in batch propagation: {ex.Message}");
         }
+    }
+
+    public async Task<int> WaitForReplicasAsync(int numReplicas, int timeout, long targetOffset)
+    {
+        var replicas = _connectedReplicas.ToList();
+        if (replicas.Count == 0) return 0;
+
+        _logger.LogInformation($"[WAIT] Starting - numReplicas={numReplicas}, timeout={timeout}ms, targetOffset={targetOffset}, availableReplicas={replicas.Count}");
+
+        if (targetOffset == 0)
+        {
+            var count = replicas.Count;
+            _logger.LogInformation($"[WAIT] No commands propagated (offset=0), returning {count} replicas as up-to-date");
+            return count;
+        }
+
+        var tasks = replicas.Select(replica => replica.GetReplicaOffsetAsync(timeout)).ToList();
+
+        var taskToReplica = new Dictionary<Task<long?>, ReplicaHandler>();
+        for (int i = 0; i < tasks.Count; i++)
+        {
+            taskToReplica[tasks[i]] = replicas[i];
+        }
+
+        var allTasksCompleted = Task.WhenAll(tasks);
+        var timeoutTask = Task.Delay(timeout);
+
+        await Task.WhenAny(allTasksCompleted, timeoutTask).ConfigureAwait(false);
+
+        var validCount = 0;
+
+        foreach (var task in tasks)
+        {
+            if (!task.IsCompleted) continue;
+
+            var replica = taskToReplica[task];
+
+            try
+            {
+                var offset = task.Result;
+                _logger.LogInformation($"[WAIT] Replica {replica.ConnectionId} returned offset: {offset}");
+
+                if (offset != null && offset >= targetOffset)
+                {
+                    validCount++;
+                    _logger.LogInformation($"[WAIT] ✅ Valid: replica={replica.ConnectionId}, offset={offset}, validCount={validCount}/{numReplicas}");
+                }
+                else
+                {
+                    _logger.LogInformation($"[WAIT] ❌ Invalid/Timeout: replica={replica.ConnectionId}, offset={offset}, targetOffset={targetOffset}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"[WAIT] Task error for replica {replica.ConnectionId}: {ex.Message}");
+            }
+        }
+
+        _logger.LogInformation($"[WAIT] Returning validCount={validCount}");
+        return Math.Min(validCount, numReplicas);
     }
 
     public async Task CleanupDisconnectedReplicasAsync(CancellationToken cancellationToken = default)

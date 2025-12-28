@@ -18,16 +18,16 @@ namespace codecrafters_redis.src.Protocol
             _connectionId = connectionId;
         }
 
-        public async Task<List<string>?> ReadCommandAsync()
+        public async Task<List<string>?> ReadCommandAsync(CancellationToken cancellationToken = default)
         {
-            await _readSemaphore.WaitAsync();
+            await _readSemaphore.WaitAsync(cancellationToken);
             try
             {
                 Console.WriteLine($"[DEBUG] {_connectionId} - RespReader waiting for data...");
 
                 while (true)
                 {
-                    ReadResult result = await _reader.ReadAsync();
+                    ReadResult result = await _reader.ReadAsync(cancellationToken);
                     Console.WriteLine($"[DEBUG] {_connectionId} - Received {result.Buffer.Length} bytes, IsCompleted: {result.IsCompleted}");
 
                     if (result.IsCompleted && result.Buffer.IsEmpty)
@@ -80,6 +80,12 @@ namespace codecrafters_redis.src.Protocol
                     }
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Log spécifique pour les annulations
+                Console.WriteLine($"[DEBUG] Connection {_connectionId} - ReadCommandAsync cancelled (timeout or cancellation)");
+                throw;
+            }
             catch (Exception ex)
             {
                 Console.WriteLine($"[ERROR] Connection {_connectionId} - ReadCommandAsync failed: {ex.Message}");
@@ -92,13 +98,18 @@ namespace codecrafters_redis.src.Protocol
             return null;
         }
 
+        public Task<List<string>?> ReadCommandAsync()
+        {
+            return ReadCommandAsync(CancellationToken.None);
+        }
+
         public async Task<List<List<string>>> ReadAllAvailableCommandsAsync()
         {
             var commandsWithSize = await ReadAllAvailableCommandsWithSizeAsync();
             return commandsWithSize.Select(c => c.Command).ToList();
         }
 
-        public async Task<List<RespCommand>> ReadAllAvailableCommandsWithSizeAsync()
+        public async Task<List<RespCommand>> ReadAllAvailableCommandsWithSizeAsync(CancellationToken cancellationToken = default)
         {
             await _readSemaphore.WaitAsync();
             var commands = new List<RespCommand>();
@@ -106,7 +117,7 @@ namespace codecrafters_redis.src.Protocol
             {
                 while (true)
                 {
-                    ReadResult result = await _reader.ReadAsync();
+                    ReadResult result = await _reader.ReadAsync(cancellationToken);
                     if (result.IsCompleted && result.Buffer.IsEmpty)
                         break;
                     ReadOnlySequence<byte> buffer = result.Buffer;
@@ -140,14 +151,16 @@ namespace codecrafters_redis.src.Protocol
 
         }
 
-        public async Task<byte[]> ReadRdbFileAsync()
+        public async Task<byte[]> ReadRdbFileAsync(CancellationToken cancellationToken = default)
         {
+            Console.WriteLine("[DEBUG] ReadRdbFileAsync - WAITING FOR SEMAPHORE");
             await _readSemaphore.WaitAsync();
+            Console.WriteLine("[DEBUG] ReadRdbFileAsync - SEMAPHORE ACQUIRED");
             try
             {
                 Console.WriteLine("[DEBUG] ReadRdbFileAsync - Starting");
 
-                ReadResult result = await _reader.ReadAsync();
+                ReadResult result = await _reader.ReadAsync(cancellationToken);
                 var buffer = result.Buffer;
                 Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
 

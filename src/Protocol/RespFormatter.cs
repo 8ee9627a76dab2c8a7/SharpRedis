@@ -10,6 +10,8 @@ namespace codecrafters_redis.src.Protocol
     {
         public static string SimpleString(string value) => $"+{value}\r\n";
 
+        public static string Integer(int value) => $":{value}\r\n";
+
         public static string Error(string message) => $"-{message}\r\n";
 
         public static string BulkString(string value)

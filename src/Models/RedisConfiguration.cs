@@ -1,6 +1,6 @@
 ﻿namespace codecrafters_redis.src.Models;
 
-public class RedisConfiguration
+public class RedisConfiguration : IRedisConfiguration
 {
     private readonly string[] _args;
     private const int DefaultPort = 6379;
@@ -13,6 +13,10 @@ public class RedisConfiguration
     public string? ReplicaOf { get; }
     public bool IsReplica => MasterHost != null && MasterPort.HasValue;
 
+    public string? Dir { get; private set; }
+
+    public string? DbFilename { get; private set; }
+
     public RedisConfiguration(string[] args)
     {
         _args = args ?? throw new ArgumentNullException(nameof(args));
@@ -23,6 +27,9 @@ public class RedisConfiguration
         ReplicaOf = replicaOf;
         MasterHost = masterHost;
         MasterPort = masterPort;
+
+        Dir = GetArgValue("dir") ?? ".";
+        DbFilename = GetArgValue("dbfilename") ?? "dump.rdb";
 
         ValidateConfiguration();
     }

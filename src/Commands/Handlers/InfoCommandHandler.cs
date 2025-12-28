@@ -1,6 +1,5 @@
 ﻿using codecrafters_redis.src.Application;
 using codecrafters_redis.src.Commands.Abstractions;
-using codecrafters_redis.src.EventBus.Events;
 using codecrafters_redis.src.Protocol;
 using Microsoft.Extensions.Logging;
 

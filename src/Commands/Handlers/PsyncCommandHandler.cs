@@ -2,7 +2,6 @@
 using codecrafters_redis.src.Services;
 using codecrafters_redis.src.ReplicationManager;
 using System.Text;
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using codecrafters_redis.src.Commands.Abstractions;
 using codecrafters_redis.src.Application;
@@ -14,7 +13,6 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
     private readonly IReplicationManager _replicationManager;
     private readonly ICommandDispatcher _dispatcher;
     private readonly RdbService _rdbService;
-    private static readonly ConcurrentDictionary<string, byte> _processedConnections = new();
     private readonly ILogger<PsyncCommandHandler> _logger;
     private readonly ILoggerFactory _loggerFactory;
 
@@ -57,6 +55,7 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
 
         try
         {
+            context.Connection.IsReplica = true;
             var logger = _loggerFactory.CreateLogger<ReplicaHandler>();
             var replicaHandler = new ReplicaHandler(
                 context.Connection,
