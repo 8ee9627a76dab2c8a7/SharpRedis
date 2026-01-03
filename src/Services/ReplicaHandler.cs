@@ -11,6 +11,7 @@ public class ReplicaHandler : IDisposable
     private readonly ICommandDispatcher _dispatcher;
     private readonly ILogger<ReplicaHandler> _logger;
     private volatile bool _disposed = false;
+
     public string ConnectionId => _connection.ConnectionId;
 
     public ReplicaHandler(
@@ -27,37 +28,38 @@ public class ReplicaHandler : IDisposable
 
     public async Task<bool> ProcessReplicaAsync(CancellationToken cancellationToken = default)
     {
-
         try
         {
-            while (!cancellationToken.IsCancellationRequested && _connection.IsConnected)
+            if (cancellationToken.IsCancellationRequested || !_connection.IsConnected)
             {
-                var command = await _connection.ReadCommandAsync(cancellationToken);
-
-                if (command == null || command.Count == 0)
-                {
-                    _logger.LogDebug("[DEBUG] No command from master, connection likely closed");
-                    break;
-                }
-
-                _logger.LogDebug($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
-
-                var context = CommandExecutionContext.ForReplica(_connection);
-
-                var commandType = command[0].ToUpper();
-                var args = command.Skip(1).ToList();
-
-                var response = await _dispatcher.DispatchAsync(
-                    commandType,
-                    args,
-                    context,
-                    cancellationToken);
-
-                _logger.LogDebug("Replica processed command: {Command}",
-                    string.Join(" ", command));
+                return false;
             }
 
-            return true;
+            var command = await _connection.ReadCommandAsync(cancellationToken);
+
+            if (command == null || command.Count == 0)
+            {
+                _logger.LogDebug("[DEBUG] No command from master, connection likely closed");
+                return false;
+            }
+
+            _logger.LogDebug($"[DEBUG] Replica received command from master: {string.Join(" ", command)}");
+
+            var context = CommandExecutionContext.ForReplica(_connection);
+
+            var commandType = command[0].ToUpper();
+            var args = command.Skip(1).ToList();
+
+            var response = await _dispatcher.DispatchAsync(
+                commandType,
+                args,
+                context,
+                cancellationToken);
+
+            _logger.LogDebug("Replica processed command: {Command}",
+                string.Join(" ", command));
+
+            return true;  // Continue
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -68,10 +70,6 @@ public class ReplicaHandler : IDisposable
         {
             _logger.LogError($"[ERROR] ReplicaHandler error: {ex.Message}");
             return false;
-        }
-        finally
-        {
-            _logger.LogDebug($"[DEBUG] ReplicaHandler disconnected: {_connection.ConnectionId}");
         }
     }
 
@@ -109,6 +107,50 @@ public class ReplicaHandler : IDisposable
         catch (Exception ex)
         {
             _logger.LogError($"[ERROR] Error propagating command to replica {_connection.ConnectionId}: {ex.Message}");
+        }
+    }
+
+
+    public async Task<long?> GetReplicaOffsetAsync(int timeoutMs, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation($"[GETACK] {ConnectionId} - Sending GETACK");
+
+        var fullCommand = new string[] { "REPLCONF", "GETACK", "*" };
+        var respCommand = RespFormatter.FormatCommand(fullCommand);
+        await _connection.WriteResponseAsync(respCommand, cancellationToken);
+
+        _logger.LogInformation($"[GETACK] {ConnectionId} - Waiting for ACK with timeout {timeoutMs}ms");
+
+        try
+        {
+            var response = await _connection.ReadCommandWithTimeoutAsync(timeoutMs);
+            _logger.LogInformation($"[GETACK] {ConnectionId} - Received response: {string.Join(" ", response ?? new List<string>())}");
+
+            if (response == null || response.Count < 3)
+            {
+                _logger.LogWarning($"[GETACK] {ConnectionId} - Invalid response (empty or too short)");
+                return null;
+            }
+
+            if (response[0].ToUpper() != "REPLCONF" || response[1].ToUpper() != "ACK")
+            {
+                _logger.LogWarning($"[GETACK] {ConnectionId} - Invalid response format");
+                return null;
+            }
+
+            if (long.TryParse(response[2], out long offset))
+            {
+                _logger.LogInformation($"[GETACK] {ConnectionId} - Parsed offset: {offset}");
+                return offset;
+            }
+
+            _logger.LogWarning($"[GETACK] {ConnectionId} - Failed to parse offset from: {response[2]}");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"[GETACK] {ConnectionId} - Error: {ex.Message}");
+            return null;
         }
     }
 

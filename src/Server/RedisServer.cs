@@ -24,6 +24,7 @@ public class RedisServer : IDisposable
     private Socket? _listenSocket;
     private readonly Channel<ConnectionTask> _connectionHandlerChannel;
     private readonly CancellationTokenSource _cancellationTokenSource;
+    // à réflechir pour un background service using .Net non ? 
     private readonly List<Task> _backgroundTasks;
 
     public RedisServer(
@@ -216,12 +217,15 @@ public class RedisServer : IDisposable
     {
         _logger.LogDebug("HandleConnections consumer started");
 
+
         try
         {
             await foreach (var connectionTask in _connectionHandlerChannel.Reader.ReadAllAsync(cancellationToken))
             {
-                _logger.LogDebug("Processing ConnectionTask for {ConnectionId}",
-                    connectionTask.Connection.ConnectionId);
+                _logger.LogInformation("Processing ConnectionTask for {ConnectionId} - IsCompleted={IsCompleted}, IsReplica={IsReplica}",
+                           connectionTask.Connection.ConnectionId,
+                           connectionTask.Task.IsCompleted,
+                           connectionTask.Connection.IsReplica);
 
                 if (connectionTask.Task.IsCompleted)
                 {
@@ -232,7 +236,12 @@ public class RedisServer : IDisposable
                     _logger.LogWarning("ConnectionTask failed or cancelled for {ConnectionId}: {Error}",
                         connectionTask.Connection.ConnectionId,
                         connectionTask.Task.Exception?.GetBaseException()?.Message ?? "Unknown error");
-                    connectionTask.Connection.Dispose();
+
+                    if (!connectionTask.Connection.IsReplica &&
+        !                   _replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
+                    {
+                        connectionTask.Connection.Dispose();
+                    }
                 }
                 else
                 {
@@ -258,6 +267,14 @@ public class RedisServer : IDisposable
 
             if (shouldContinue && connectionTask.Connection.IsConnected)
             {
+                if (connectionTask.Connection.IsReplica ||
+                    _replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
+                {
+                    _logger.LogInformation("Replica connection {ConnectionId} - Not re-queuing (managed by ReplicationManager)",
+                        connectionTask.Connection.ConnectionId);
+                    return;
+                }
+
                 var clientHandler = _clientHandlerFactory.CreateClientHandler();
                 var newTask = clientHandler.ProcessSingleCommandAsync(connectionTask.Connection, cancellationToken);
                 var newConnectionTask = new ConnectionTask(connectionTask.Connection, newTask);
@@ -269,7 +286,15 @@ public class RedisServer : IDisposable
             }
             else
             {
-                _logger.LogDebug("Connection {ConnectionId} ended gracefully",
+                if (connectionTask.Connection.IsReplica ||
+                    _replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
+                {
+                    _logger.LogInformation("Replica connection {ConnectionId} - Not disposing (managed by ReplicationManager)",
+                        connectionTask.Connection.ConnectionId);
+                    return;
+                }
+
+                _logger.LogDebug("Connection {ConnectionId} ended gracefully, disposing",
                     connectionTask.Connection.ConnectionId);
                 connectionTask.Connection.Dispose();
             }
@@ -278,7 +303,12 @@ public class RedisServer : IDisposable
         {
             _logger.LogError(ex, "Error processing completed connection {ConnectionId}",
                 connectionTask.Connection.ConnectionId);
-            connectionTask.Connection.Dispose();
+
+            if (!connectionTask.Connection.IsReplica &&
+                !_replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
+            {
+                connectionTask.Connection.Dispose();
+            }
         }
     }
 
@@ -286,7 +316,6 @@ public class RedisServer : IDisposable
     {
         try
         {
-            // Attendre un court délai avant de re-vérifier
             await Task.Delay(50, cancellationToken);
             await _connectionHandlerChannel.Writer.WriteAsync(connectionTask, cancellationToken);
         }
@@ -316,7 +345,6 @@ public class RedisServer : IDisposable
                     _logger.LogDebug("New connection: {RemoteEndPoint} → {LocalEndPoint}",
                         client.RemoteEndPoint, client.LocalEndPoint);
 
-                    // ✅ FIX: Ne pas attendre la création des connexions pour éviter de bloquer l'accept
                     _ = Task.Run(async () => await HandleNewConnection(client, cancellationToken), cancellationToken);
                 }
                 catch (SocketException ex) when (ex.SocketErrorCode == SocketError.Interrupted ||

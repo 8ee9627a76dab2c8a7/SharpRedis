@@ -95,6 +95,16 @@ public class ClientHandler
                 return false;
             }
 
+            var commandType = command[0].ToUpper();
+            var isPsync = commandType == "PSYNC";
+
+            if (isPsync)
+            {
+                connection.IsReplica = true;
+                _logger.LogInformation("PSYNC detected, marking {ConnectionId} as replica and stopping ClientHandler",
+                    connection.ConnectionId);
+            }
+
             var queueItem = new CommandQueueItem(
                 command,
                 connection,
@@ -106,6 +116,13 @@ public class ClientHandler
 
             _logger.LogDebug("Received single command: {Command} from {ConnectionId}",
                 string.Join(" ", command), connection.ConnectionId);
+
+            if (isPsync)
+            {
+                _logger.LogInformation("PSYNC detected, stopping ClientHandler for replica {ConnectionId}",
+                    connection.ConnectionId);
+                return false;
+            }
 
             return connection.IsConnected;
         }

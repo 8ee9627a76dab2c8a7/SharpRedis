@@ -18,7 +18,10 @@ var host = Host.CreateDefaultBuilder(args)
     .ConfigureServices((_, services) =>
     {
         // Configuration core
-        services.AddSingleton(new RedisConfiguration(args));
+        var config = new RedisConfiguration(args);
+        services.AddSingleton<IRedisConfiguration>(config);
+        services.AddSingleton(config);
+
 
         // Infrastructure services
         services.AddSingleton<SimpleEventBus>();
@@ -95,6 +98,22 @@ var host = Host.CreateDefaultBuilder(args)
                 var logger = sp.GetRequiredService<ILogger<PsyncCommandHandler>>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 return new PsyncCommandHandler(replicationManager, dispatcher, rdbService, logger, loggerFactory);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("WAIT",
+            (sp, key) =>
+            {
+                var replicationManager = sp.GetRequiredService<IReplicationManager>();
+                var replicaState = sp.GetRequiredService<ReplicaState>();
+                return new WaitCommandHandler(replicationManager, replicaState);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("CONFIG",
+            (sp, key) =>
+            {
+                var logger = sp.GetRequiredService<ILogger<ConfigGetCommandHandler>>();
+                var redisConfiguration = sp.GetRequiredService<IRedisConfiguration>();
+                return new ConfigGetCommandHandler(logger, redisConfiguration);
             });
         services.AddLogging();
     })

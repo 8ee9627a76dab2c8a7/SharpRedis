@@ -33,6 +33,17 @@ namespace codecrafters_redis.src.Commands
                     ReplicationId = args.ElementAtOrDefault(0) ?? "",
                     Offset = ParseOffset(args.ElementAtOrDefault(1))
                 },
+
+                "WAIT" => new WaitCommand
+                {
+                    NumOfReplicas = args.Count > 0 && int.TryParse(args[0], out int replicas) ? replicas : 0,
+                    TimeOut = args.Count > 1 && int.TryParse(args[1], out int timeout) ? timeout : 0
+                },
+                "CONFIG" => new ConfigGetCommand
+                {
+                    SubCommand = args.ElementAtOrDefault(0) ?? "",
+                    Parameter = args.ElementAtOrDefault(1) ?? ""
+                },
                 _ => throw new ArgumentException($"Unknown command: {commandName}")
             };
         }

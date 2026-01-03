@@ -8,6 +8,7 @@ public interface IReplicationManager
     void RegisterReplica(ReplicaHandler handler);
     void UnregisterReplica(ReplicaHandler handler);
     string GetReplicationId();
+    Task<int> WaitForReplicasAsync(int numReplicas, int timeout, long targetOffset);
     int ConnectedReplicasCount { get; }
     Task CleanupDisconnectedReplicasAsync(CancellationToken cancellationToken = default);
 }
