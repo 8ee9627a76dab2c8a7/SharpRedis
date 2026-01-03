@@ -10,6 +10,7 @@ using codecrafters_redis.src.Server;
 using codecrafters_redis.src.Services;
 using codecrafters_redis.src.Services.factories;
 using codecrafters_redis.src.Services.Factories;
+using codecrafters_redis.src.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -22,11 +23,12 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<IRedisConfiguration>(config);
         services.AddSingleton(config);
 
+        // Configure Database
+        services.AddSingleton<IInMemoryStorage, InMemoryStorage>();
 
         // Infrastructure services
         services.AddSingleton<SimpleEventBus>();
         services.AddSingleton<ReplicaState>();
-        services.AddSingleton<ICacheService, CacheService>();
         services.AddSingleton<RdbService>();
         services.AddSingleton<ICommandQueue, CommandQueueService>();
 
@@ -48,8 +50,9 @@ var host = Host.CreateDefaultBuilder(args)
         // Main server
         services.AddSingleton<RedisServer>();
 
+        // Command Handlers
         services.AddKeyedSingleton<ICommandHandler>("PING",
-    (sp, key) => new PingCommandHandler(sp.GetRequiredService<ILogger<PingCommandHandler>>()));
+            (sp, key) => new PingCommandHandler(sp.GetRequiredService<ILogger<PingCommandHandler>>()));
 
         services.AddKeyedSingleton<ICommandHandler>("ECHO",
             (sp, key) => new EchoCommandHandler(sp.GetRequiredService<ILogger<EchoCommandHandler>>()));
@@ -57,18 +60,18 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddKeyedSingleton<ICommandHandler>("GET",
             (sp, key) =>
             {
-                var cacheService = sp.GetRequiredService<ICacheService>();
+                var database = sp.GetRequiredService<IInMemoryStorage>();
                 var logger = sp.GetRequiredService<ILogger<GetCommandHandler>>();
-                return new GetCommandHandler(logger, cacheService);
+                return new GetCommandHandler(logger, database);
             });
 
         services.AddKeyedSingleton<ICommandHandler>("SET",
             (sp, key) =>
             {
-                var cacheService = sp.GetRequiredService<ICacheService>();
+                var database = sp.GetRequiredService<IInMemoryStorage>();
                 var serviceBus = sp.GetRequiredService<SimpleEventBus>();
                 var logger = sp.GetRequiredService<ILogger<SetCommandHandler>>();
-                return new SetCommandHandler(serviceBus, cacheService, logger);
+                return new SetCommandHandler(serviceBus, database, logger);
             });
 
         services.AddKeyedSingleton<ICommandHandler>("INFO",
@@ -115,9 +118,21 @@ var host = Host.CreateDefaultBuilder(args)
                 var redisConfiguration = sp.GetRequiredService<IRedisConfiguration>();
                 return new ConfigGetCommandHandler(logger, redisConfiguration);
             });
+
+        services.AddKeyedSingleton<ICommandHandler>("KEYS",
+            (sp, key) =>
+            {
+                var memoryStorage = sp.GetRequiredService<IInMemoryStorage>();
+                var logger = sp.GetRequiredService<ILogger<KeysCommandHandler>>();
+                return new KeysCommandHandler(memoryStorage, logger);
+            });
+
         services.AddLogging();
     })
     .Build();
+
+var storage = host.Services.GetRequiredService<IInMemoryStorage>();
+Console.WriteLine("[INIT] Storage initialized at startup");
 
 try
 {

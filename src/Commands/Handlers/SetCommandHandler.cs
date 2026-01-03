@@ -4,26 +4,18 @@ using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.EventBus.Events;
 using codecrafters_redis.src.Protocol;
 using codecrafters_redis.src.Services;
+using codecrafters_redis.src.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class SetCommandHandler : ICommandHandler<SetCommand>
+public class SetCommandHandler(SimpleEventBus eventBus,
+                        IInMemoryStorage database,
+                        ILogger<SetCommandHandler> logger) : ICommandHandler<SetCommand>
 {
-    private readonly ICacheService _cache;
-    private readonly SimpleEventBus _eventBus;
-    private readonly ILogger<SetCommandHandler> _logger;
-    public SetCommandHandler(SimpleEventBus eventBus,
-                        ICacheService cache ,
-                        ILogger<SetCommandHandler> logger)
-    {
-        _cache = cache;
-        _eventBus = eventBus;
-        _logger = logger;
-    }
     public Task<string> HandleAsync(SetCommand command, CommandExecutionContext context)
     {
-        _logger.LogDebug("Processing SET command - Key: {Key}, Value: {Value}, IsFromClient: {IsFromClient}",
+        logger.LogDebug("Processing SET command - Key: {Key}, Value: {Value}, IsFromClient: {IsFromClient}",
                    command.Key, command.Value, context.IsFromClient);
 
         if (string.IsNullOrEmpty(command.Key) || string.IsNullOrEmpty(command.Value))
@@ -31,32 +23,32 @@ public class SetCommandHandler : ICommandHandler<SetCommand>
 
         if (command.ExpiryMs.HasValue)
         {
-            _cache.Set(command.Key, command.Value, command.ExpiryMs);
+            database.Set(command.Key, command.Value, command.ExpiryMs);
         }
         else
         {
-            _cache.Set(command.Key, command.Value);
+            database.Set(command.Key, command.Value, null);
         }
 
         if (context.IsFromClient)
         {
-            _logger.LogDebug($"[DEBUG] Publishing SET event for replication");
+            logger.LogDebug($"[DEBUG] Publishing SET event for replication");
 
-            _eventBus.Publish(new CommandExecutedEvent
+            eventBus.Publish(new CommandExecutedEvent
             {
                 CommandName = "SET",
                 Args = CreateArgsList(command),
                 IsFromClient = context.IsFromClient
             });
 
-            _logger.LogDebug("[DEBUG] Event published");
-            _logger.LogDebug($"Event SET {command.Key} {command.Value}");
+            logger.LogDebug("[DEBUG] Event published");
+            logger.LogDebug($"Event SET {command.Key} {command.Value}");
 
             return Task.FromResult(RespFormatter.SimpleString("OK"));
         }
         else
         {
-            _logger.LogDebug($"[DEBUG] SET from master, no response needed");
+            logger.LogDebug($"[DEBUG] SET from master, no response needed");
             return Task.FromResult(RespFormatter.SimpleString(string.Empty));
         }
     }

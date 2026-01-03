@@ -44,17 +44,23 @@ namespace codecrafters_redis.src.Commands
                     SubCommand = args.ElementAtOrDefault(0) ?? "",
                     Parameter = args.ElementAtOrDefault(1) ?? ""
                 },
+                "KEYS" => new KeysCommand
+                {
+                    Pattern = args.ElementAtOrDefault(0) ?? "*"
+                },
                 _ => throw new ArgumentException($"Unknown command: {commandName}")
             };
         }
 
-        private static int? ParseExpiry(List<string> args)
+        private static TimeSpan? ParseExpiry(List<string> args)
         {
             for (int i = 0; i < args.Count - 1; i++)
             {
                 if (args[i].Equals("PX", StringComparison.OrdinalIgnoreCase) &&
-                    int.TryParse(args[i + 1], out int milliseconds))
-                    return milliseconds;
+                    int.TryParse(args[i + 1], out var milliseconds))
+                {
+                    return TimeSpan.FromMilliseconds(milliseconds);
+                }
             }
             return null;
         }
