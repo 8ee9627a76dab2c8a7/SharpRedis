@@ -28,26 +28,21 @@ public class RedisConnection : IDisposable
 
     public async Task<List<string>?> ReadCommandAsync(CancellationToken cancellationToken)
     {
-        Console.WriteLine($"[DEBUG] {_connectionId} - Starting ReadCommandAsync");
         var result = await _respReader.ReadCommandAsync();
-        Console.WriteLine($"[DEBUG] {_connectionId} - ReadCommandAsync result: {result?.Count ?? 0} items");
         return result;
     }
 
     public async Task<List<string>?> ReadCommandWithTimeoutAsync(int timeoutMs)
     {
         using var cts = new CancellationTokenSource(timeoutMs);
-        Console.WriteLine($"[DEBUG] {_connectionId} - Starting ReadCommandAsync with timeout {timeoutMs}ms");
 
         try
         {
             var result = await _respReader.ReadCommandAsync(cts.Token);
-            Console.WriteLine($"[DEBUG] {_connectionId} - ReadCommandAsync result: {result?.Count ?? 0} items");
             return result;
         }
         catch (OperationCanceledException)
         {
-            Console.WriteLine($"[DEBUG] {_connectionId} - ReadCommandAsync timeout after {timeoutMs}ms");
             return null;
         }
     }
@@ -100,14 +95,12 @@ public class RedisConnection : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        Console.WriteLine($"[DEBUG] Disposing connection {_connectionId}");
         try
         {
             _transport?.Dispose();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ERROR] Error disposing connection {_connectionId}: {ex.Message}");
         }
     }
 }

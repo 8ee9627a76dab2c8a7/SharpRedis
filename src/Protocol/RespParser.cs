@@ -31,7 +31,15 @@ namespace codecrafters_redis.src.Protocol
 
             if (firstLineString.StartsWith("*"))
             {
-                int numberOfCommands = int.Parse(firstLineString.Substring(1));
+                // permet de valider que le format est correct et d'obtenir le nombre de commandes à lire
+                if (! int.TryParse(firstLineString.AsSpan(1), out int numberOfCommands)
+                    || numberOfCommands < 0
+                    || numberOfCommands > 10000)
+                {
+                    return false;
+                }
+
+
                 for (int i = 0; i < numberOfCommands; i++)
                 {
                     if (!TryReadLine(ref buffer, out var lengthLine))
@@ -48,7 +56,12 @@ namespace codecrafters_redis.src.Protocol
                         return false;
                     }
 
-                    int argumentLength = int.Parse(lengthString.Substring(1));
+                    if (!int.TryParse(lengthString.AsSpan(1), out int argumentLength)
+                    || argumentLength < 0
+                    || argumentLength > 10000)
+                    {
+                        return false;
+                    }
 
                     if (!TryReadLine(ref buffer, out var argumentLine))
                     {

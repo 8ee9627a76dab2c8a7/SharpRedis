@@ -7,5 +7,5 @@ public record SetCommand : ICommand
     public string CommandType { get; } = "SET";
     public required string Key { get; init; }
     public required string Value { get; init; }
-    public int? ExpiryMs { get; init; }
+    public TimeSpan? ExpiryMs { get; init; }
 }

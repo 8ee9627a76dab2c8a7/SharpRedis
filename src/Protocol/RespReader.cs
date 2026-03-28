@@ -23,16 +23,13 @@ namespace codecrafters_redis.src.Protocol
             await _readSemaphore.WaitAsync(cancellationToken);
             try
             {
-                Console.WriteLine($"[DEBUG] {_connectionId} - RespReader waiting for data...");
 
                 while (true)
                 {
                     ReadResult result = await _reader.ReadAsync(cancellationToken);
-                    Console.WriteLine($"[DEBUG] {_connectionId} - Received {result.Buffer.Length} bytes, IsCompleted: {result.IsCompleted}");
 
                     if (result.IsCompleted && result.Buffer.IsEmpty)
                     {
-                        Console.WriteLine($"[DEBUG] Connection {_connectionId} - No more data available");
                         return null;
                     }
 
@@ -46,25 +43,19 @@ namespace codecrafters_redis.src.Protocol
                         if (_respParser.TryParseRESP(ref buffer, out command, out int bytesConsumed))
                         {
                             consumed = buffer.Start;
-                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Parsed command: {string.Join(" ", command)}");
-                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Bytes consumed: {bytesConsumed}");
-                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Buffer remaining after parse: {buffer.Length}");
                             return command;
                         }
                         else
                         {
                             examined = buffer.End;
-                            Console.WriteLine($"[DEBUG] Connection {_connectionId} - Incomplete command, need more data");
                         }
                     }
                     finally
                     {
-                        Console.WriteLine($"[DEBUG] {_connectionId} - Finally block: command={(command == null ? "null" : string.Join(" ", command))}");
 
                         // Si c'est FULLRESYNC, ne pas examiner au-delà du consumed
                         if (command != null && command.Count > 0 && command[0].StartsWith("FULLRESYNC", StringComparison.OrdinalIgnoreCase))
                         {
-                            Console.WriteLine($"[DEBUG] {_connectionId} - FULLRESYNC detected, keeping buffer for RDB");
                             _reader.AdvanceTo(consumed, consumed);
                         }
                         else
@@ -75,20 +66,17 @@ namespace codecrafters_redis.src.Protocol
 
                     if (result.IsCompleted)
                     {
-                        Console.WriteLine($"[DEBUG] Connection {_connectionId} - Stream completed");
                         break;
                     }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // Log spécifique pour les annulations
-                Console.WriteLine($"[DEBUG] Connection {_connectionId} - ReadCommandAsync cancelled (timeout or cancellation)");
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                Console.WriteLine($"[ERROR] Connection {_connectionId} - ReadCommandAsync failed: {ex.Message}");
+                // Error reading command - return null to signal connection issue
             }
             finally
             {
@@ -141,7 +129,6 @@ namespace codecrafters_redis.src.Protocol
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] {_connectionId} - ReadAllAvailableCommandsWithSizeAsync failed: {ex.Message}");
                 return new List<RespCommand>();
             }
             finally
@@ -153,16 +140,11 @@ namespace codecrafters_redis.src.Protocol
 
         public async Task<byte[]> ReadRdbFileAsync(CancellationToken cancellationToken = default)
         {
-            Console.WriteLine("[DEBUG] ReadRdbFileAsync - WAITING FOR SEMAPHORE");
             await _readSemaphore.WaitAsync();
-            Console.WriteLine("[DEBUG] ReadRdbFileAsync - SEMAPHORE ACQUIRED");
             try
             {
-                Console.WriteLine("[DEBUG] ReadRdbFileAsync - Starting");
-
                 ReadResult result = await _reader.ReadAsync(cancellationToken);
                 var buffer = result.Buffer;
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Buffer length: {buffer.Length}");
 
                 var reader = new SequenceReader<byte>(buffer);
 
@@ -172,7 +154,6 @@ namespace codecrafters_redis.src.Protocol
                 }
 
                 string sizeLine = Encoding.UTF8.GetString(headerBytes).TrimEnd('\r');
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Header: {sizeLine}");
 
                 if (!sizeLine.StartsWith("$"))
                 {
@@ -180,7 +161,6 @@ namespace codecrafters_redis.src.Protocol
                 }
 
                 int rdbSize = int.Parse(sizeLine.Substring(1));
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - RDB size: {rdbSize} bytes");
 
                 if (reader.Remaining < rdbSize)
                 {
@@ -189,24 +169,18 @@ namespace codecrafters_redis.src.Protocol
 
                 var rdbSlice = reader.UnreadSequence.Slice(0, rdbSize);
                 byte[] rdbData = rdbSlice.ToArray();
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Extracted {rdbData.Length} bytes of RDB data");
 
                 reader.Advance(rdbSize);
 
                 _reader.AdvanceTo(reader.Position, reader.Position);
-                Console.WriteLine($"[DEBUG] ReadRdbFileAsync - Advanced reader. Remaining: {reader.Remaining} bytes");
-
                 return rdbData;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] ReadRdbFileAsync failed: {ex.Message}");
-                Console.WriteLine($"[ERROR] Stack trace: {ex.StackTrace}");
                 throw;
             }
             finally
             {
-                Console.WriteLine("[DEBUG] ReadRdbFileAsync - RELEASING SEMAPHORE");
                 _readSemaphore.Release();
             }
         }

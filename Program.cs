@@ -122,9 +122,41 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddKeyedSingleton<ICommandHandler>("KEYS",
             (sp, key) =>
             {
-                var memoryStorage = sp.GetRequiredService<IInMemoryStorage>();
+                var database = sp.GetRequiredService<IInMemoryStorage>();
                 var logger = sp.GetRequiredService<ILogger<KeysCommandHandler>>();
-                return new KeysCommandHandler(memoryStorage, logger);
+                return new KeysCommandHandler(database, logger);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("TYPE",
+            (sp, key) =>
+            {
+                var database = sp.GetRequiredService<IInMemoryStorage>();
+                var logger = sp.GetRequiredService<ILogger<TypeCommandHandler>>();
+                return new TypeCommandHandler(database, logger);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("XADD",
+            (sp, key) =>
+            {
+                var database = sp.GetRequiredService<IInMemoryStorage>();
+                var logger = sp.GetRequiredService<ILogger<XAddCommandHandler>>();
+                return new XAddCommandHandler(database, logger);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("XRANGE",
+            (sp, key) =>
+            {
+                var database = sp.GetRequiredService<IInMemoryStorage>();
+                var logger = sp.GetRequiredService<ILogger<XRangeCommandHandler>>();
+                return new XRangeCommandHandler(database, logger);
+            });
+
+        services.AddKeyedSingleton<ICommandHandler>("XREAD",
+            (sp, key) =>
+            {
+                var database = sp.GetRequiredService<IInMemoryStorage>();
+                var logger = sp.GetRequiredService<ILogger<XReadCommandHandler>>();
+                return new XReadCommandHandler(database, logger);
             });
 
         services.AddLogging();
@@ -132,7 +164,6 @@ var host = Host.CreateDefaultBuilder(args)
     .Build();
 
 var storage = host.Services.GetRequiredService<IInMemoryStorage>();
-Console.WriteLine("[INIT] Storage initialized at startup");
 
 try
 {

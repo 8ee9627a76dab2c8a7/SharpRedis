@@ -9,7 +9,7 @@ namespace codecrafters_redis.src.Commands.Handlers;
 
 public class GetCommandHandler(ILogger<GetCommandHandler> logger, IInMemoryStorage database) : ICommandHandler<GetCommand>
 {
-    public Task<string> HandleAsync(GetCommand command,
+    public Task<string> HandleAsync(GetCommand command, 
                                     CommandExecutionContext context)
     {
         if (string.IsNullOrEmpty(command.Key))

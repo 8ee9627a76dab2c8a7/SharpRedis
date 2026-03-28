@@ -24,7 +24,6 @@ public class RedisServer : IDisposable
     private Socket? _listenSocket;
     private readonly Channel<ConnectionTask> _connectionHandlerChannel;
     private readonly CancellationTokenSource _cancellationTokenSource;
-    // à réflechir pour un background service using .Net non ? 
     private readonly List<Task> _backgroundTasks;
 
     public RedisServer(
@@ -63,7 +62,6 @@ public class RedisServer : IDisposable
 
         try
         {
-            // rechecker si c'est bon pour garder cela ici 
             _batchProcessor.Start();
 
             _logger.LogInformation("Starting server listening on port {Port}", _config.LocalPort);
@@ -175,39 +173,27 @@ public class RedisServer : IDisposable
 
             var endpoint = new IPEndPoint(IPAddress.IPv6Any, _config.LocalPort);
 
-            _logger.LogDebug($"[DEBUG] Attempting to bind dual-stack to: {endpoint}");
-            _logger.LogDebug($"[DEBUG] Config LocalPort: {_config.LocalPort}");
-
             _listenSocket.Bind(endpoint);
-
-            var actualEndpoint = _listenSocket.LocalEndPoint;
-            _logger.LogDebug($"[DEBUG] Successfully bound to: {actualEndpoint}");
-            _logger.LogDebug($"[DEBUG] Socket will accept both IPv4 and IPv6 connections");
-
             _listenSocket.Listen(128);
 
-            _logger.LogDebug("Server socket bound to {Endpoint} (dual-stack)", actualEndpoint);
+            _logger.LogDebug("Server socket bound to {Endpoint} (dual-stack, IPv4+IPv6)", _listenSocket.LocalEndPoint);
         }
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressFamilyNotSupported)
         {
-            _logger.LogWarning("[WARNING] IPv6 not supported, falling back to IPv4 only");
+            _logger.LogWarning("IPv6 not supported, falling back to IPv4 only");
 
             _listenSocket?.Dispose();
             _listenSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             _listenSocket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
 
             var endpoint = new IPEndPoint(IPAddress.Any, _config.LocalPort);
-            _logger.LogDebug($"[DEBUG] Fallback binding to IPv4: {endpoint}");
-
             _listenSocket.Bind(endpoint);
             _listenSocket.Listen(128);
 
-            _logger.LogDebug($"[DEBUG] Successfully bound to IPv4: {_listenSocket.LocalEndPoint}");
             _logger.LogDebug("Server socket bound to {Endpoint} (IPv4 only)", _listenSocket.LocalEndPoint);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ERROR] Failed to bind to port {_config.LocalPort}: {ex.Message}");
             _logger.LogError(ex, "Failed to initialize listen socket on port {Port}", _config.LocalPort);
             throw;
         }
@@ -265,8 +251,10 @@ public class RedisServer : IDisposable
         {
             var shouldContinue = await connectionTask.Task;
 
+            // ✅ Pour les clients normaux qui veulent continuer
             if (shouldContinue && connectionTask.Connection.IsConnected)
             {
+                // ✅ Re-check si c'est devenu un replica entre temps
                 if (connectionTask.Connection.IsReplica ||
                     _replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
                 {
@@ -286,6 +274,7 @@ public class RedisServer : IDisposable
             }
             else
             {
+                // ✅ Connection terminée, mais vérifier si c'est un replica
                 if (connectionTask.Connection.IsReplica ||
                     _replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
                 {
@@ -304,6 +293,7 @@ public class RedisServer : IDisposable
             _logger.LogError(ex, "Error processing completed connection {ConnectionId}",
                 connectionTask.Connection.ConnectionId);
 
+            // Ne disposer que si ce n'est pas un replica
             if (!connectionTask.Connection.IsReplica &&
                 !_replicationManager.IsReplicaAlreadyRegistered(connectionTask.Connection.ConnectionId))
             {

@@ -48,6 +48,28 @@ namespace codecrafters_redis.src.Commands
                 {
                     Pattern = args.ElementAtOrDefault(0) ?? "*"
                 },
+                "TYPE" => new TypeCommand
+                {
+                    Key = args.ElementAtOrDefault(0) ?? ""
+                },
+                "XADD" => new XAddCommand
+                {
+                    StreamKey = args.ElementAtOrDefault(0) ?? "",
+                    EntryId = args.ElementAtOrDefault(1) ?? "*",
+                    FieldValues = args.Skip(2).ToList()
+                },
+                "XRANGE" => new XRangeCommand
+                {
+                    StreamKey = args.ElementAtOrDefault(0) ?? "",
+                    StartId = args.ElementAtOrDefault(1) ?? "-",
+                    EndId = args.ElementAtOrDefault(2) ?? "+",
+                    Count = args.Count > 3 && int.TryParse(args[3], out int count) ? count : (int?)null
+                },
+                "XREAD" => new XReadCommand
+                {             
+                    StreamKey = args.ElementAtOrDefault(1) ?? "",
+                    StartId = args.ElementAtOrDefault(2) ?? "-",
+                },
                 _ => throw new ArgumentException($"Unknown command: {commandName}")
             };
         }

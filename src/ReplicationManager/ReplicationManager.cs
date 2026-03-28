@@ -33,7 +33,7 @@ public class ReplicationManager : IReplicationManager, IDisposable
 
         _cancellationTokenSource = new CancellationTokenSource();
         _replicationId = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
-        _eventBus.Subscribe(OnCommandExecuted);
+        _eventBus.Subscribe(OnCommandExecutedAsync);
         _logger.LogInformation("ReplicationManager initialized with ID: {ReplicationId}", _replicationId);
         _replicaState = replicaState;
     }
@@ -91,7 +91,7 @@ public class ReplicationManager : IReplicationManager, IDisposable
         return isRegistered;
     }
 
-    private async void OnCommandExecuted(object eventData)
+    private async Task OnCommandExecutedAsync(object eventData)
     {
         if (_disposed || _cancellationTokenSource.Token.IsCancellationRequested)
             return;
@@ -102,18 +102,16 @@ public class ReplicationManager : IReplicationManager, IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogError($"[ERROR] ReplicationManager error processing event: {ex.Message}");
+            _logger.LogError(ex, "ReplicationManager error processing event");
         }
     }
 
     private async Task ProcessCommandExecutedAsync(object eventData, CancellationToken cancellationToken)
     {
-        _logger.LogDebug("[DEBUG] ReplicationManager received event");
-
         if (eventData is not CommandExecutedEvent evt)
             return;
 
-        _logger.LogDebug($"[DEBUG] Event: {evt.CommandName}, IsFromClient: {evt.IsFromClient}");
+        _logger.LogDebug("Processing event: {CommandName}, IsFromClient: {IsFromClient}", evt.CommandName, evt.IsFromClient);
 
         if (!evt.IsFromClient)
         {
@@ -122,24 +120,18 @@ public class ReplicationManager : IReplicationManager, IDisposable
         }
 
         var replicasSnapshot = _connectedReplicas.ToList();
-        _logger.LogDebug($"[DEBUG] Propagating to {replicasSnapshot.Count} replicas");
+        _logger.LogDebug("Propagating to {ReplicaCount} replicas", replicasSnapshot.Count);
 
         var propagationTasks = replicasSnapshot.Select(async replica =>
         {
             try
             {
-                if (evt.Args != null && evt.Args.Count > 0)
-                {
-                    await replica.PropagateCommandAsync(evt.CommandName, evt.Args, cancellationToken);
-                }
-                else
-                {
-                    await replica.PropagateCommandAsync(evt.CommandName, new List<string>(), cancellationToken);
-                }
+                var args = evt.Args ?? new List<string>();
+                await replica.PropagateCommandAsync(evt.CommandName, args, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogDebug($"[DEBUG] Propagation cancelled to replica");
+                _logger.LogDebug("Propagation cancelled to replica {ConnectionId}", replica.ConnectionId);
             }
             catch (Exception ex)
             {
@@ -282,7 +274,7 @@ public class ReplicationManager : IReplicationManager, IDisposable
 
         try
         {
-            _eventBus.Unsubscribe(OnCommandExecuted);
+            _eventBus.Unsubscribe(OnCommandExecutedAsync);
 
             _cancellationTokenSource.Cancel();
 

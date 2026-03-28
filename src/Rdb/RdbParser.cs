@@ -127,7 +127,6 @@ public class RdbParser
 
         if (_pendingExpiration.HasValue && _pendingExpiration.Value <= DateTime.UtcNow)
         {
-            Console.WriteLine($"[RDB] Key '{key}' already expired, skipping");
             _pendingExpiration = null;
             return;
         }

@@ -13,16 +13,16 @@ public class SetCommandHandler(SimpleEventBus eventBus,
                         IInMemoryStorage database,
                         ILogger<SetCommandHandler> logger) : ICommandHandler<SetCommand>
 {
-    public Task<string> HandleAsync(SetCommand command, CommandExecutionContext context)
+    public async Task<string> HandleAsync(SetCommand command, CommandExecutionContext context)
     {
         logger.LogDebug("Processing SET command - Key: {Key}, Value: {Value}, IsFromClient: {IsFromClient}",
                    command.Key, command.Value, context.IsFromClient);
 
         if (string.IsNullOrEmpty(command.Key) || string.IsNullOrEmpty(command.Value))
-            return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'set' command"));
+            return RespFormatter.Error("ERR wrong number of arguments for 'set' command");
 
         if (command.ExpiryMs.HasValue)
-        {
+        {            
             database.Set(command.Key, command.Value, command.ExpiryMs);
         }
         else
@@ -32,24 +32,23 @@ public class SetCommandHandler(SimpleEventBus eventBus,
 
         if (context.IsFromClient)
         {
-            logger.LogDebug($"[DEBUG] Publishing SET event for replication");
+            logger.LogDebug("Publishing SET event for replication");
 
-            eventBus.Publish(new CommandExecutedEvent
+            await eventBus.PublishAsync(new CommandExecutedEvent
             {
                 CommandName = "SET",
                 Args = CreateArgsList(command),
                 IsFromClient = context.IsFromClient
             });
 
-            logger.LogDebug("[DEBUG] Event published");
-            logger.LogDebug($"Event SET {command.Key} {command.Value}");
+            logger.LogDebug("Event published - SET {Key} {Value}", command.Key, command.Value);
 
-            return Task.FromResult(RespFormatter.SimpleString("OK"));
+            return RespFormatter.SimpleString("OK");
         }
         else
         {
-            logger.LogDebug($"[DEBUG] SET from master, no response needed");
-            return Task.FromResult(RespFormatter.SimpleString(string.Empty));
+            logger.LogDebug("SET from master, no response needed");
+            return RespFormatter.SimpleString(string.Empty);
         }
     }
 

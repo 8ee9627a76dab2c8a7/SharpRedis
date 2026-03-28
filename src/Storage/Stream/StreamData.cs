@@ -1,0 +1,88 @@
+﻿using System.Collections.Immutable;
+using System.Collections.ObjectModel;
+
+namespace codecrafters_redis.src.Storage.Stream;
+
+public class StreamData : IDisposable
+{
+    private readonly SortedDictionary<StreamEntryId, ImmutableDictionary<string, string>> _entries = new();
+    private StreamEntryId? _lastEntryId;
+    public StreamEntryId? LastEntryId 
+    {
+        get
+        {
+            _lock.EnterReadLock();
+            try
+            {
+                return _lastEntryId;
+            }
+            finally
+            {
+                _lock.ExitReadLock();
+            }
+
+        }
+    }
+    private readonly ReaderWriterLockSlim _lock = new();
+    public IReadOnlyDictionary<StreamEntryId, ImmutableDictionary<string, string>> Entries 
+    {
+        get
+        {
+            _lock.EnterReadLock();
+            try
+            {
+                return new ReadOnlyDictionary<StreamEntryId, ImmutableDictionary<string, string>>(_entries);
+            }
+            finally
+            {
+                _lock.ExitReadLock();
+            }
+        }
+    }
+
+    public bool TryAddEntry(StreamEntryId Id, ImmutableDictionary<string, string> fields)
+    {
+        _lock.EnterWriteLock();
+
+        try
+        {
+            if (Id <= _lastEntryId)
+                return false;
+            _entries.Add(Id, fields);
+            _lastEntryId = Id;
+            return true;
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
+        }
+    }
+
+    public IEnumerable<KeyValuePair<StreamEntryId, ImmutableDictionary<string, string>>> GetEntriesInRange(StreamEntryId startId, StreamEntryId endId)
+    {
+        _lock.EnterReadLock();
+        try
+        {
+            return _entries.Where(entry => entry.Key >= startId && entry.Key <= endId).ToList();
+        }
+        finally
+        {
+            _lock.ExitReadLock();
+        }
+    }
+
+    public IEnumerable<KeyValuePair<StreamEntryId, ImmutableDictionary<string, string>>> GetEntriesAfter(StreamEntryId startId)
+    {
+        _lock.EnterReadLock();
+        try
+        {
+            return _entries.Where(entry => entry.Key > startId).ToList();
+        }   
+        finally { _lock.ExitReadLock(); }
+    }
+
+    public void Dispose()
+    {
+       _lock.Dispose();
+    }
+}

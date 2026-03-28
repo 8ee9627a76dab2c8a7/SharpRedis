@@ -28,8 +28,11 @@ public class RedisConfiguration : IRedisConfiguration
         MasterHost = masterHost;
         MasterPort = masterPort;
 
-        Dir = GetArgValue("dir") ?? ".";
-        DbFilename = GetArgValue("dbfilename") ?? "dump.rdb";
+        Dir = GetArgValue("dir");
+        if (string.IsNullOrEmpty(Dir)) Dir = ".";
+
+        DbFilename = GetArgValue("dbfilename");
+        if (string.IsNullOrEmpty(DbFilename)) DbFilename = "dump.rdb";
 
         ValidateConfiguration();
     }
@@ -73,12 +76,6 @@ public class RedisConfiguration : IRedisConfiguration
         if (IsReplica && LocalPort == MasterPort && MasterHost == "localhost")
         {
             throw new ArgumentException("Replica cannot have the same port as master on localhost");
-        }
-
-        Console.WriteLine($"[DEBUG] Configuration validated: LocalPort={LocalPort}, IsReplica={IsReplica}");
-        if (IsReplica)
-        {
-            Console.WriteLine($"[DEBUG] Master: {MasterHost}:{MasterPort}");
         }
     }
 
@@ -165,14 +162,5 @@ public class RedisConfiguration : IRedisConfiguration
             "--port", localPort.ToString(),
             "--replicaof", masterHost, masterPort.ToString()
         });
-    }
-
-    public static void DebugArgs(string[] args)
-    {
-        Console.WriteLine("Arguments reçus:");
-        for (int i = 0; i < args.Length; i++)
-        {
-            Console.WriteLine($"args[{i}] = '{args[i]}'");
-        }
     }
 }

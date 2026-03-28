@@ -20,14 +20,14 @@ public class Replication : IDisposable
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _eventBus = eventBus;
         _cancellationTokenSource = new CancellationTokenSource();
-        _eventBus.Subscribe(OnCommandExecuted);
+        _eventBus.Subscribe(OnCommandExecutedAsync);
     }
 
     public void RegisterReplica(ReplicaHandler handler)
     {
         if (_disposed) return;
 
-        _logger.LogInformation($"[TRACE] RegisterReplica called - Total replicas will be: {_connectedReplicas.Count + 1}");
+        _logger.LogInformation("RegisterReplica called - Total replicas will be: {Count}", _connectedReplicas.Count + 1);
         _connectedReplicas.Add(handler);
     }
 
@@ -36,7 +36,7 @@ public class Replication : IDisposable
         _connectedReplicas.Remove(handler);
     }
 
-    private async void OnCommandExecuted(object eventData)
+    private async Task OnCommandExecutedAsync(object eventData)
     {
         if (_disposed || _cancellationTokenSource.Token.IsCancellationRequested)
             return;
@@ -47,7 +47,7 @@ public class Replication : IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogInformation($"[ERROR] ReplicationManager error processing event: {ex.Message}");
+            _logger.LogError(ex, "ReplicationManager error processing event");
         }
     }
 

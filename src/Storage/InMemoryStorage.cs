@@ -1,6 +1,7 @@
 ﻿
 using codecrafters_redis.src.Models;
 using codecrafters_redis.src.Rdb;
+using codecrafters_redis.src.Storage.Stream;
 using System.Collections.Concurrent;
 
 namespace codecrafters_redis.src.Storage;
@@ -13,33 +14,35 @@ public sealed class InMemoryStorage : IInMemoryStorage, IDisposable
 
     public InMemoryStorage(RedisConfiguration redisConfiguration)
     {
-        Console.WriteLine("🔥 InMemoryStorage constructor");
         _configuration = redisConfiguration;
         LoadFromRdb();
     }
 
-    public void Dispose()
-    {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        _records.Clear();
-    }
-
     public string? Get(string key)
     {
-        if (_records.TryGetValue(key, out var record))
+        return TryGetRecord<StringRecord>(key, out var record) ? record.Value : null;
+    }
+
+    public bool TryGetRecord<T>(string key, out T? record) where T : Record
+    {
+        if(_records.TryGetValue(key, out var existingRecord))
         {
-            if (record.IsExpired)
+            if (existingRecord.IsExpired)
             {
                 _records.TryRemove(key, out _);
-                return null;
+                record = null;
+                return false;
             }
-            return record.Value as string;
+
+            if(existingRecord is T typedRecord)
+            {
+                record = typedRecord;
+                return true;
+            }
         }
 
-        return null;
+        record = null;
+        return false;
     }
 
     public IEnumerable<string> GetAllKeys()
@@ -57,6 +60,20 @@ public sealed class InMemoryStorage : IInMemoryStorage, IDisposable
         }
     }
 
+    public StreamData GetOrCreateStream(string streamKey)
+    {
+        StreamData stream;
+
+        if (TryGetRecord<StreamRecord>(streamKey, out var record))
+        {
+            return record.Value;
+        }
+        stream = new StreamData();
+        _records[streamKey] = new StreamRecord(stream);
+
+        return stream;
+    }
+
     public void LoadFromRdb()
     {
 
@@ -66,7 +83,6 @@ public sealed class InMemoryStorage : IInMemoryStorage, IDisposable
             return;
         }
 
-        Console.WriteLine($"[RDB] Loading from: {Path.Combine(_configuration.Dir, _configuration.DbFilename)}");
 
         try
         {
@@ -78,13 +94,11 @@ public sealed class InMemoryStorage : IInMemoryStorage, IDisposable
                 foreach (var kv in keyValues)
                 {
                     Set(kv.Key, kv.Value, null);
-                    Console.WriteLine($"[RDB] Loaded: '{kv.Key}' = '{kv.Value}'");
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Warning: Failed to load RDB: {ex.Message}");
         }
     }
 
@@ -92,8 +106,17 @@ public sealed class InMemoryStorage : IInMemoryStorage, IDisposable
     public void Set(string key, string value, TimeSpan? expiry)
     {
         DateTime? expireAt = expiry.HasValue ? DateTime.UtcNow + expiry.Value : null;
-        var record = new Record(value, expireAt);
+        var record = new StringRecord(value, expireAt);
         _records[key] = record;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _records.Clear();
     }
 
 }

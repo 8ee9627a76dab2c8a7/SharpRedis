@@ -50,7 +50,6 @@ namespace codecrafters_redis.src.Transport
 
                     if (bytesRead == 0)
                     {
-                        Console.WriteLine("[DEBUG] Socket closed by remote");
                         break;
                     }
 
@@ -59,22 +58,18 @@ namespace codecrafters_redis.src.Transport
 
                     if (result.IsCompleted)
                     {
-                        Console.WriteLine("[DEBUG] Receive pipe completed");
                         break;
                     }
                 }
             }
             catch (OperationCanceledException)
             {
-                Console.WriteLine("[DEBUG] Receive operation cancelled");
             }
             catch (SocketException ex)
             {
-                Console.WriteLine($"[ERROR] Receive SocketException: {ex.Message}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Receive Exception: {ex}");
             }
             finally
             {
@@ -92,7 +87,6 @@ namespace codecrafters_redis.src.Transport
 
                     if (result.IsCompleted && result.Buffer.IsEmpty)
                     {
-                        Console.WriteLine("[DEBUG] Send pipe completed");
                         break;
                     }
 
@@ -100,7 +94,6 @@ namespace codecrafters_redis.src.Transport
 
                     if (!buffer.IsEmpty)
                     {
-                        Console.WriteLine($"[DEBUG] Sending {buffer.Length} bytes");
 
                         foreach (var segment in buffer)
                         {
@@ -118,15 +111,12 @@ namespace codecrafters_redis.src.Transport
             }
             catch (OperationCanceledException)
             {
-                Console.WriteLine("[DEBUG] Send operation cancelled");
             }
             catch (SocketException ex)
             {
-                Console.WriteLine($"[ERROR] Send SocketException: {ex.Message}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ERROR] Send Exception: {ex}");
             }
             finally
             {
@@ -145,7 +135,6 @@ namespace codecrafters_redis.src.Transport
             if (_disposed) return;
             _disposed = true;
 
-            Console.WriteLine("[DEBUG] Disposing SocketTransport");
 
             try { _cancellationTokenSource.Cancel(); } catch { }
 

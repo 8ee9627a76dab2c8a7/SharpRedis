@@ -9,7 +9,12 @@ namespace codecrafters_redis.src.Services
 
         public CommandQueueService()
         {
-            _channel = Channel.CreateUnbounded<CommandQueueItem>();
+            _channel = Channel.CreateBounded<CommandQueueItem>(
+                new BoundedChannelOptions(10000)
+                {
+                    FullMode = BoundedChannelFullMode.Wait
+                }
+            );
         }
 
         public async Task EnqueueBatchAsync(

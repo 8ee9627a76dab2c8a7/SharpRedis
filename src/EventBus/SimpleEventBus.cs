@@ -5,14 +5,14 @@ namespace codecrafters_redis.src.EventBus;
 public class SimpleEventBus
 {
     private readonly object _lock = new object();
-    private readonly List<Action<Object>> _handlers = new();
+    private readonly List<Func<object, Task>> _handlers = new();
     private readonly ILogger<SimpleEventBus> _logger;
 
     public SimpleEventBus(ILogger<SimpleEventBus> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
-    public void Subscribe(Action<Object> handler)
+    public void Subscribe(Func<object, Task> handler)
     {
         if (handler == null)
             throw new ArgumentNullException(nameof(handler));
@@ -24,9 +24,9 @@ public class SimpleEventBus
         }
     }
 
-    public void Publish(Object eventData)
+    public async Task PublishAsync(object eventData)
     {
-        List<Action<object>> handlersCopy;
+        List<Func<object, Task>> handlersCopy;
 
         lock (_lock)
         {
@@ -37,17 +37,16 @@ public class SimpleEventBus
         {
             try
             {
-                handler(eventData);
+                await handler(eventData);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "EventBus handler error");
             }
-            
         }
     }
 
-    public void Unsubscribe(Action<Object> handler)
+    public void Unsubscribe(Func<object, Task> handler)
     {
         if (handler == null)
             throw new ArgumentNullException(nameof(handler));
