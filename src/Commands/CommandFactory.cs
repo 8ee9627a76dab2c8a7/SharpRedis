@@ -65,7 +65,7 @@ namespace codecrafters_redis.src.Commands
                     EndId = args.ElementAtOrDefault(2) ?? "+",
                     Count = args.Count > 3 && int.TryParse(args[3], out int count) ? count : (int?)null
                 },
-                "XREAD" => new XReadCommand
+                XReadCommand.Name => new XReadCommand
                 {             
                     StreamKey = args.ElementAtOrDefault(1) ?? "",
                     StartId = args.ElementAtOrDefault(2) ?? "-",

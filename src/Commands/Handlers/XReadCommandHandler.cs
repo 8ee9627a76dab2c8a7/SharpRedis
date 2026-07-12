@@ -1,7 +1,6 @@
 ﻿using codecrafters_redis.src.Application;
 using codecrafters_redis.src.Commands;
 using codecrafters_redis.src.Commands.Abstractions;
-using codecrafters_redis.src.Commands.Handlers;
 using codecrafters_redis.src.Protocol;
 using codecrafters_redis.src.Storage;
 using codecrafters_redis.src.Storage.Stream;
@@ -10,9 +9,9 @@ using Microsoft.Extensions.Logging;
 public class XReadCommandHandler(
     IInMemoryStorage database,
     ILogger<XReadCommandHandler> logger
-    ) : ICommandHandler<XReadCommand>
+    ) : CommandHandlerBase<XReadCommand>
 {
-    public Task<string> HandleAsync(XReadCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(XReadCommand command, CommandExecutionContext context)
     {
         var stream = database.GetOrCreateStream(command.StreamKey!);
         var startId = command.StartId ?? "-";
@@ -45,7 +44,4 @@ public class XReadCommandHandler(
                 )
         ));
     }
-
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((XReadCommand)command, context);
 }

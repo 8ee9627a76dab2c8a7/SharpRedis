@@ -3,7 +3,8 @@
 namespace codecrafters_redis.src.Commands;
 
 public record GetCommand : ICommand
-{    
-    public string CommandType { get; } = "GET";
+{
+    public const string Name = "GET";
+    public string CommandType => Name;
     public string Key { get; set; } = string.Empty;    
 }

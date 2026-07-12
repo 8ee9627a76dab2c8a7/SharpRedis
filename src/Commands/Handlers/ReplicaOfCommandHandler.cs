@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class ReplicaOfCommandHandler: ICommandHandler<ReplicaOfCommand>
+public class ReplicaOfCommandHandler : CommandHandlerBase<ReplicaOfCommand>
 {
     private readonly ILogger<ReplicaOfCommandHandler> _logger;
 
@@ -13,7 +13,7 @@ public class ReplicaOfCommandHandler: ICommandHandler<ReplicaOfCommand>
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
-    public Task<string> HandleAsync(ReplicaOfCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(ReplicaOfCommand command, CommandExecutionContext context)
     {
         if (string.IsNullOrEmpty(command.MasterHost) || string.IsNullOrEmpty(command.MasterPort))
             return Task.FromResult(RespFormatter.Error("ERR wrong number of arguments for 'replicaof' command"));
@@ -25,6 +25,4 @@ public class ReplicaOfCommandHandler: ICommandHandler<ReplicaOfCommand>
         return Task.FromResult(response);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((ReplicaOfCommand)command, context);
-}
+    }

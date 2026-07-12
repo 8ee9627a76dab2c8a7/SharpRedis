@@ -5,7 +5,8 @@ namespace codecrafters_redis.src.Commands;
 
 public class TypeCommand : ICommand
 {
-    public string CommandType => "TYPE";
+    public const string Name = "TYPE";
+    public string CommandType => Name;
 
     private const string None = "none";
 

@@ -51,113 +51,33 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<RedisServer>();
 
         // Command Handlers
-        services.AddKeyedSingleton<ICommandHandler>("PING",
-            (sp, key) => new PingCommandHandler(sp.GetRequiredService<ILogger<PingCommandHandler>>()));
+        services.AddKeyedSingleton<ICommandHandler, PingCommandHandler>(PingCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("ECHO",
-            (sp, key) => new EchoCommandHandler(sp.GetRequiredService<ILogger<EchoCommandHandler>>()));
+        services.AddKeyedSingleton<ICommandHandler, EchoCommandHandler>(EchoCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("GET",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<GetCommandHandler>>();
-                return new GetCommandHandler(logger, database);
-            });
+        services.AddKeyedSingleton<ICommandHandler, GetCommandHandler>(GetCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("SET",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var serviceBus = sp.GetRequiredService<SimpleEventBus>();
-                var logger = sp.GetRequiredService<ILogger<SetCommandHandler>>();
-                return new SetCommandHandler(serviceBus, database, logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, SetCommandHandler>(SetCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("INFO",
-            (sp, key) =>
-            {
-                var config = sp.GetRequiredService<RedisConfiguration>();
-                var logger = sp.GetRequiredService<ILogger<InfoCommandHandler>>();
-                return new InfoCommandHandler(config.IsReplica, logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, InfoCommandHandler>(InfoCommand.Name);
+        services.AddKeyedSingleton<ICommandHandler, ReplicaOfCommandHandler>(ReplicaOfCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("REPLICAOF",
-            (sp, key) =>
-            {
-                var logger = sp.GetRequiredService<ILogger<ReplicaOfCommandHandler>>();
-                return new ReplicaOfCommandHandler(logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, ReplConfHandler>(ReplConfCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("REPLCONF",
-            (sp, key) => new ReplConfHandler());
+        services.AddKeyedSingleton<ICommandHandler, PsyncCommandHandler>(PsyncCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("PSYNC",
-            (sp, key) =>
-            {
-                var replicationManager = sp.GetRequiredService<IReplicationManager>();
-                var dispatcher = sp.GetRequiredService<ICommandDispatcher>();
-                var rdbService = sp.GetRequiredService<RdbService>();
-                var logger = sp.GetRequiredService<ILogger<PsyncCommandHandler>>();
-                var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-                return new PsyncCommandHandler(replicationManager, dispatcher, rdbService, logger, loggerFactory);
-            });
+        services.AddKeyedSingleton<ICommandHandler, WaitCommandHandler>(WaitCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("WAIT",
-            (sp, key) =>
-            {
-                var replicationManager = sp.GetRequiredService<IReplicationManager>();
-                var replicaState = sp.GetRequiredService<ReplicaState>();
-                return new WaitCommandHandler(replicationManager, replicaState);
-            });
+        services.AddKeyedSingleton<ICommandHandler, ConfigGetCommandHandler>(ConfigGetCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("CONFIG",
-            (sp, key) =>
-            {
-                var logger = sp.GetRequiredService<ILogger<ConfigGetCommandHandler>>();
-                var redisConfiguration = sp.GetRequiredService<IRedisConfiguration>();
-                return new ConfigGetCommandHandler(logger, redisConfiguration);
-            });
+        services.AddKeyedSingleton<ICommandHandler, KeysCommandHandler>(KeysCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("KEYS",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<KeysCommandHandler>>();
-                return new KeysCommandHandler(database, logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, TypeCommandHandler>(TypeCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("TYPE",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<TypeCommandHandler>>();
-                return new TypeCommandHandler(database, logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, XAddCommandHandler>(XAddCommand.Name);
 
-        services.AddKeyedSingleton<ICommandHandler>("XADD",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<XAddCommandHandler>>();
-                return new XAddCommandHandler(database, logger);
-            });
-
-        services.AddKeyedSingleton<ICommandHandler>("XRANGE",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<XRangeCommandHandler>>();
-                return new XRangeCommandHandler(database, logger);
-            });
-
-        services.AddKeyedSingleton<ICommandHandler>("XREAD",
-            (sp, key) =>
-            {
-                var database = sp.GetRequiredService<IInMemoryStorage>();
-                var logger = sp.GetRequiredService<ILogger<XReadCommandHandler>>();
-                return new XReadCommandHandler(database, logger);
-            });
+        services.AddKeyedSingleton<ICommandHandler, XRangeCommandHandler>(XRangeCommand.Name);
+        services.AddKeyedSingleton<ICommandHandler, XReadCommandHandler>(XReadCommand.Name);
 
         services.AddLogging();
     })

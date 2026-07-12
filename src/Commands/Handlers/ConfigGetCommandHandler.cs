@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class ConfigGetCommandHandler : ICommandHandler<ConfigGetCommand>
+public class ConfigGetCommandHandler : CommandHandlerBase<ConfigGetCommand>
 {
     private readonly ILogger<ConfigGetCommandHandler> _logger;
     private readonly IRedisConfiguration _configuration;
@@ -18,7 +18,7 @@ public class ConfigGetCommandHandler : ICommandHandler<ConfigGetCommand>
         _configuration = redisConfiguration;
     }
 
-    public Task<string> HandleAsync(ConfigGetCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(ConfigGetCommand command, CommandExecutionContext context)
     {
 
         if (string.IsNullOrEmpty(command.SubCommand) || string.IsNullOrEmpty(command.Parameter))
@@ -43,6 +43,4 @@ public class ConfigGetCommandHandler : ICommandHandler<ConfigGetCommand>
             ));
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((ConfigGetCommand)command, context); 
-}
+    }

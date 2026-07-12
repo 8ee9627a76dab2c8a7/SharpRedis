@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class EchoCommandHandler : ICommandHandler<EchoCommand>
+public class EchoCommandHandler : CommandHandlerBase<EchoCommand>
 {
     private readonly ILogger<EchoCommandHandler> _logger;
 
@@ -14,7 +14,7 @@ public class EchoCommandHandler : ICommandHandler<EchoCommand>
         _logger = logger;
     }
 
-    public Task<string> HandleAsync(EchoCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(EchoCommand command, CommandExecutionContext context)
     {
         _logger.LogDebug(
             "ECHO - Message: {Message}, Connection: {ConnectionId}, IsFromClient: {IsFromClient}, RemoteEndpoint: {RemoteEndpoint}",
@@ -28,8 +28,5 @@ public class EchoCommandHandler : ICommandHandler<EchoCommand>
         return Task.FromResult(RespFormatter.BulkString(command.Message));
     }
 
-    Task<string> ICommandHandler.HandleAsync(ICommand command, CommandExecutionContext context)
-    {
-        return HandleAsync((EchoCommand)command, context);
-    }
+
 }

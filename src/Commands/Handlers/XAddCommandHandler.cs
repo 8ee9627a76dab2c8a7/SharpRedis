@@ -10,12 +10,12 @@ namespace codecrafters_redis.src.Commands.Handlers;
 
 public class XAddCommandHandler(
     IInMemoryStorage database, 
-    ILogger<XAddCommandHandler> logger) : ICommandHandler<XAddCommand>
+    ILogger<XAddCommandHandler> logger) : CommandHandlerBase<XAddCommand>
 {
     private const string ZeroIdError = "The ID specified in XADD must be greater than 0-0";
     private const string InvalidIdError = "The ID specified in XADD is equal or smaller than the target stream top item";
 
-    public Task<string> HandleAsync(XAddCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(XAddCommand command, CommandExecutionContext context)
     {
         logger.LogInformation("Handling XADD command for stream '{StreamKey}' with entry ID '{EntryId}'", command.StreamKey, command.EntryId);
         logger.LogInformation("Handling XADD command with key-values pair '{FieldValues}'", command.FieldValues);
@@ -44,6 +44,4 @@ public class XAddCommandHandler(
         return Task.FromResult(RespFormatter.BulkString(entryId.ToString()));
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((XAddCommand)command, context);
-}
+    }

@@ -4,7 +4,8 @@ namespace codecrafters_redis.src.Commands;
 
 public class XReadCommand : ICommand
 {
-    public string CommandType => "XREAD";
-    public string? StreamKey { get; set; }
-    public string? StartId { get; set; }
+    public const string Name = "XREAD";
+    public string CommandType => Name;
+    public required string StreamKey { get; init; }
+    public string StartId { get; init; } = "-";
 }

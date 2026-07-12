@@ -16,7 +16,7 @@ public class CommandDispatcher : ICommandDispatcher
         ICommandFactory commandFactory,
         IServiceProvider serviceProvider,
         ILogger<CommandDispatcher> logger)
-        {
+    {
             _commandFactory = commandFactory ?? throw new ArgumentNullException(nameof(commandFactory));
             _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));

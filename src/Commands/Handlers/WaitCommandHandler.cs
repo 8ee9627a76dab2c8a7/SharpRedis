@@ -6,7 +6,7 @@ using codecrafters_redis.src.ReplicationManager;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class WaitCommandHandler : ICommandHandler<WaitCommand>
+public class WaitCommandHandler : CommandHandlerBase<WaitCommand>
 {   
     IReplicationManager _replicationManager;
     ReplicaState _replicaState;
@@ -17,7 +17,7 @@ public class WaitCommandHandler : ICommandHandler<WaitCommand>
         _replicaState = replicaState;
     }
 
-    public async Task<string> HandleAsync(WaitCommand command, CommandExecutionContext context)
+    public override async Task<string> HandleAsync(WaitCommand command, CommandExecutionContext context)
     {
         long targetOffset = _replicaState.GetOffset();
         int replicaCount = await _replicationManager.WaitForReplicasAsync(
@@ -29,6 +29,4 @@ public class WaitCommandHandler : ICommandHandler<WaitCommand>
         return RespFormatter.Integer(replicaCount);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((WaitCommand)command, context);
-}
+    }

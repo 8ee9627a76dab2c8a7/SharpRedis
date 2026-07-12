@@ -11,9 +11,9 @@ namespace codecrafters_redis.src.Commands.Handlers;
 
 public class SetCommandHandler(SimpleEventBus eventBus,
                         IInMemoryStorage database,
-                        ILogger<SetCommandHandler> logger) : ICommandHandler<SetCommand>
+                        ILogger<SetCommandHandler> logger) : CommandHandlerBase<SetCommand>
 {
-    public async Task<string> HandleAsync(SetCommand command, CommandExecutionContext context)
+    public override async Task<string> HandleAsync(SetCommand command, CommandExecutionContext context)
     {
         logger.LogDebug("Processing SET command - Key: {Key}, Value: {Value}, IsFromClient: {IsFromClient}",
                    command.Key, command.Value, context.IsFromClient);

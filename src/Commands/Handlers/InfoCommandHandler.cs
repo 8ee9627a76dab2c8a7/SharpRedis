@@ -1,20 +1,21 @@
 ﻿using codecrafters_redis.src.Application;
 using codecrafters_redis.src.Commands.Abstractions;
+using codecrafters_redis.src.Models;
 using codecrafters_redis.src.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class InfoCommandHandler : ICommandHandler<InfoCommand>
+public class InfoCommandHandler : CommandHandlerBase<InfoCommand>
 {
-    private readonly bool _isReplica;
+    private readonly IRedisConfiguration _redisConfiguration;
     private readonly ILogger<InfoCommandHandler> _logger;
-    public InfoCommandHandler(bool isReplica, ILogger<InfoCommandHandler> logger)
+    public InfoCommandHandler(IRedisConfiguration redisConfiguration, ILogger<InfoCommandHandler> logger)
     {
-        _isReplica = isReplica;
+        _redisConfiguration = redisConfiguration;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
-    public Task<string> HandleAsync(InfoCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(InfoCommand command, CommandExecutionContext context)
     {
 
         var section = command.Section?.ToLower() ?? "default";
@@ -30,7 +31,7 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
     {
         var info = new List<string>();
 
-        if (_isReplica)
+        if (_redisConfiguration.IsReplica)
         {
             info.Add("role:slave");
             info.Add("connected_slaves:0");
@@ -57,13 +58,12 @@ public class InfoCommandHandler : ICommandHandler<InfoCommand>
     {
         var current = new Dictionary<string, string>
         {
-            { "role", _isReplica ? "slave" : "master" },
+            { "role", _redisConfiguration.IsReplica ? "slave" : "master" },
             { "connected_clients", "0" },
         };
 
         return RespFormatter.BulkString(current);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((InfoCommand)command, context);
+
 }

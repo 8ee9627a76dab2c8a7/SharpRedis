@@ -4,6 +4,7 @@ namespace codecrafters_redis.src.Commands;
 
 public record KeysCommand : ICommand
 {
-    public string CommandType => "KEYS";
+    public const string Name = "KEYS";
+    public string CommandType => Name;
     public string Pattern { get; init; } = "*";
 }

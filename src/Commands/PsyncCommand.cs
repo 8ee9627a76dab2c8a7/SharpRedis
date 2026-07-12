@@ -4,7 +4,8 @@ namespace codecrafters_redis.src.Commands;
 
 public record PsyncCommand : ICommand
 {
-    public string CommandType { get; } =  "PSYNC";
+    public const string Name = "PSYNC";
+    public string CommandType => Name;
     public required string ReplicationId { get; init; }
     public long Offset { get; init; } = -1;
 

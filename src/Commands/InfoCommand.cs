@@ -4,6 +4,7 @@ namespace codecrafters_redis.src.Commands;
 
 public record InfoCommand : ICommand
 {
-    public string CommandType { get; } = "INFO";
+    public const string Name = "INFO";
+    public string CommandType => Name;
     public string? Section { get; init; } = "replication";
 }

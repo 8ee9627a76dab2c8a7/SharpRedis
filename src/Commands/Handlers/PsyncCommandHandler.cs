@@ -8,7 +8,7 @@ using codecrafters_redis.src.Application;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
+public class PsyncCommandHandler : CommandHandlerBase<PsyncCommand>
 {
     private readonly IReplicationManager _replicationManager;
     private readonly ICommandDispatcher _dispatcher;
@@ -30,9 +30,9 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
         _loggerFactory = loggerFactory;
     }
 
-    public async Task<string> HandleAsync(PsyncCommand command, CommandExecutionContext context)
+    public override async Task<string> HandleAsync(PsyncCommand command, CommandExecutionContext context)
     {
-        _logger.LogDebug("PsyncCommandHandler.HandleAsync started");
+        _logger.LogInformation("PsyncCommandHandler.HandleAsync started");
 
         if (string.IsNullOrEmpty(command.ReplicationId))
         {
@@ -41,7 +41,7 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
 
         if (_replicationManager.IsReplicaAlreadyRegistered(context.ConnectionId))
         {
-            _logger.LogDebug("Replica {ConnectionId} already registered", context.ConnectionId);
+            _logger.LogInformation("Replica {ConnectionId} already registered", context.ConnectionId);
             return RespFormatter.SimpleString("FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0");
         }
 
@@ -50,7 +50,7 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
             return RespFormatter.Error("ERR PSYNC not allowed from replica");
         }
 
-        _logger.LogDebug("About to create ReplicaHandler, Connection: {ConnectionId}",
+        _logger.LogInformation("About to create ReplicaHandler, Connection: {ConnectionId}",
             context.Connection?.ConnectionId);
 
         try
@@ -62,19 +62,19 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
                 _dispatcher,
                 logger);
 
-            _logger.LogDebug("ReplicaHandler created successfully");
+            _logger.LogInformation("ReplicaHandler created successfully");
 
             string fullResyncResponse = "FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0";
             var respMessage = RespFormatter.SimpleString(fullResyncResponse);
             byte[] psyncBytes = Encoding.UTF8.GetBytes(respMessage);
 
             await context.Connection.SendRawDataAsync(psyncBytes);
-            _logger.LogDebug("FULLRESYNC response sent");
+            _logger.LogInformation("FULLRESYNC response sent");
 
             await _rdbService.SendRdbFileAsync(context.Connection, CancellationToken.None);
 
             _replicationManager.RegisterReplica(replicaHandler);
-            _logger.LogDebug("Replica registered successfully");
+            _logger.LogInformation("Replica registered successfully");
 
             return null;
         }
@@ -85,6 +85,5 @@ public class PsyncCommandHandler : ICommandHandler<PsyncCommand>
         }
     }
 
-    Task<string> ICommandHandler.HandleAsync(ICommand command, CommandExecutionContext context)
-        => HandleAsync((PsyncCommand)command, context);
+
 }

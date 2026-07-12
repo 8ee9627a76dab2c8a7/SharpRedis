@@ -4,9 +4,10 @@ namespace codecrafters_redis.src.Commands;
 
 public class XRangeCommand : ICommand
 {
-    public string? CommandType => "XRANGE";
-    public int? Count;
-    public string? StreamKey { get; set; }
-    public string? StartId { get; set; }
-    public string? EndId { get; set; }
+    public const string Name = "XRANGE";
+    public string CommandType => Name;
+    public int? Count { get; init; }
+    public string? StreamKey { get; init; }
+    public string? StartId { get; init; }
+    public string? EndId { get; init; }
 }

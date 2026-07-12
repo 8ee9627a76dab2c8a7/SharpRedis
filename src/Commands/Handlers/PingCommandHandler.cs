@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers
 {
-    public class PingCommandHandler : ICommandHandler<PingCommand>
+    public class PingCommandHandler : CommandHandlerBase<PingCommand>
     {
         private readonly ILogger<PingCommandHandler> _logger;
 
@@ -14,7 +14,7 @@ namespace codecrafters_redis.src.Commands.Handlers
             _logger = logger;
         }
 
-        public Task<string> HandleAsync(PingCommand command, CommandExecutionContext context)
+        public override Task<string> HandleAsync(PingCommand command, CommandExecutionContext context)
         {
             _logger.LogDebug(
                 "Processing PING - Message: {Message}, Connection: {ConnectionId}, IsFromClient: {IsFromClient}",
@@ -30,7 +30,5 @@ namespace codecrafters_redis.src.Commands.Handlers
             return Task.FromResult(respResponse);
         }
 
-        public Task<string> HandleAsync(ICommand command, CommandExecutionContext context) 
-            => HandleAsync((PingCommand) command, context);
     }
 }

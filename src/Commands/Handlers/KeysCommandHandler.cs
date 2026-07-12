@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class KeysCommandHandler(IInMemoryStorage memoryStorage, ILogger<KeysCommandHandler> logger) : ICommandHandler<KeysCommand>
+public class KeysCommandHandler(IInMemoryStorage memoryStorage, ILogger<KeysCommandHandler> logger) : CommandHandlerBase<KeysCommand>
 {
-    public Task<string> HandleAsync(KeysCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(KeysCommand command, CommandExecutionContext context)
     {
         var allKeys = memoryStorage.GetAllKeys();
         var pattern = command.Pattern ?? "*";
@@ -19,6 +19,4 @@ public class KeysCommandHandler(IInMemoryStorage memoryStorage, ILogger<KeysComm
         return Task.FromResult(respResult);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((KeysCommand)command, context);
-}
+    }

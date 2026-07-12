@@ -8,9 +8,9 @@ namespace codecrafters_redis.src.Commands.Handlers;
 
 public class TypeCommandHandler(
         IInMemoryStorage database,  
-        ILogger<TypeCommandHandler> logger) : ICommandHandler<TypeCommand>
+        ILogger<TypeCommandHandler> logger) : CommandHandlerBase<TypeCommand>
 {
-    public Task<string> HandleAsync(
+    public override Task<string> HandleAsync(
         TypeCommand command, 
         CommandExecutionContext context)
     {
@@ -28,6 +28,4 @@ public class TypeCommandHandler(
         return Task.FromResult(RespFormatter.SimpleString(type));
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((TypeCommand)command, context);
-}
+    }

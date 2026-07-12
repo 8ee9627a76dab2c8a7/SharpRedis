@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class GetCommandHandler(ILogger<GetCommandHandler> logger, IInMemoryStorage database) : ICommandHandler<GetCommand>
+public class GetCommandHandler(ILogger<GetCommandHandler> logger, IInMemoryStorage database) : CommandHandlerBase<GetCommand>
 {
-    public Task<string> HandleAsync(GetCommand command, 
+    public override Task<string> HandleAsync(GetCommand command, 
                                     CommandExecutionContext context)
     {
         if (string.IsNullOrEmpty(command.Key))
@@ -27,6 +27,4 @@ public class GetCommandHandler(ILogger<GetCommandHandler> logger, IInMemoryStora
         return Task.FromResult(RespFormatter.BulkString(value));
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((GetCommand)command, context);
-}
+    }

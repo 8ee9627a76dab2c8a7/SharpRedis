@@ -4,6 +4,7 @@ namespace codecrafters_redis.src.Commands;
 
 public record PingCommand : ICommand
 {
-    public string CommandType { get; } = "PING";
+    public const string Name = "PING";
+    public string CommandType => Name;
     public string? Message { get; init; }
 }

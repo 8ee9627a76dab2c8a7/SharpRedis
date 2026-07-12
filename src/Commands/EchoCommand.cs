@@ -4,7 +4,8 @@ namespace codecrafters_redis.src.Commands
 {
     public record EchoCommand : ICommand
     {
-        public string CommandType { get; } = "ECHO";
+        public const string Name = "ECHO";
+        public string CommandType => Name;
         public string Message { get; set; } = string.Empty;
     }
 }

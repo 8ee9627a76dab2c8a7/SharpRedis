@@ -4,9 +4,9 @@ using codecrafters_redis.src.Protocol;
 
 namespace codecrafters_redis.src.Commands.Handlers;
 
-public class ReplConfHandler : ICommandHandler<ReplConfCommand>
+public class ReplConfHandler : CommandHandlerBase<ReplConfCommand>
 {
-    public Task<string> HandleAsync(ReplConfCommand command, CommandExecutionContext context)
+    public override Task<string> HandleAsync(ReplConfCommand command, CommandExecutionContext context)
     {
         string response = string.Empty;
 
@@ -39,7 +39,4 @@ public class ReplConfHandler : ICommandHandler<ReplConfCommand>
         return Task.FromResult(response);
     }
 
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context) 
-        => HandleAsync((ReplConfCommand)command, context);
-
-}
+    }
