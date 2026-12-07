@@ -42,7 +42,7 @@ public partial class RdbReader : IDisposable
 
         if (specialEncoding == null)
         {
-            var stringBytes = _reader.ReadBytes(length);
+            var stringBytes = ReadExactBytes(length);
             return Encoding.UTF8.GetString(stringBytes);
 
         }
@@ -55,11 +55,11 @@ public partial class RdbReader : IDisposable
                     result = int8.ToString();
                     break;
                 case SpecialEncoding.Integer16Bit:
-                    var int16Bytes = _reader.ReadBytes(2);
+                    var int16Bytes = ReadExactBytes(2);
                     result = BinaryPrimitives.ReadInt16LittleEndian(int16Bytes).ToString();
                     break;
                 case SpecialEncoding.Integer32Bit:
-                    var int32Bytes = _reader.ReadBytes(4);
+                    var int32Bytes = ReadExactBytes(4);
                     result = BinaryPrimitives.ReadInt32LittleEndian(int32Bytes).ToString();
                     break;
                 case SpecialEncoding.CompressedLZF:
