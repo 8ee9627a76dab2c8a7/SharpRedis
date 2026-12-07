@@ -13,8 +13,8 @@ public class XRangeCommandHandler(
 {
     public override Task<string> HandleAsync(XRangeCommand command, CommandExecutionContext context)
     {
-            var stream = database.GetOrCreateStream(command.StreamKey!);
-            var startId = command.StartId ?? "-";
+            var stream = database.GetOrCreateStream(command.StreamReadRequest.StreamKey!);
+            var startId = command.StreamReadRequest.StartId ?? "-";
             var endId = command.EndId ?? "+";
 
            var parsedStartId =  StreamEntryId.Create(startId);

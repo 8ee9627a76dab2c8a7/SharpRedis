@@ -64,7 +64,4 @@ public class SetCommandHandler(SimpleEventBus eventBus,
 
         return args;
     }
-
-    public Task<string> HandleAsync(ICommand command, CommandExecutionContext context)
-    => HandleAsync((SetCommand)command, context);
 }

@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace codecrafters_redis.src.Protocol
 {
@@ -34,12 +32,7 @@ namespace codecrafters_redis.src.Protocol
 
         public static string Array(params string[] elements)
         {
-            var result = $"*{elements.Length}\r\n";
-            foreach (var element in elements)
-            {
-                result += element;
-            }
-            return result;
+            return string.Concat(elements.Prepend($"*{elements.Length}\r\n"));
         }
 
         public static string FormatCommand(params string[] args)

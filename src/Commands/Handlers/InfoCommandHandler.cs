@@ -64,6 +64,4 @@ public class InfoCommandHandler : CommandHandlerBase<InfoCommand>
 
         return RespFormatter.BulkString(current);
     }
-
-
 }

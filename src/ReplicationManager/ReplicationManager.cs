@@ -35,7 +35,7 @@ public class ReplicationManager : IReplicationManager, IDisposable
         _replicationId = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
         _eventBus.Subscribe(OnCommandExecutedAsync);
         _logger.LogInformation("ReplicationManager initialized with ID: {ReplicationId}", _replicationId);
-        _replicaState = replicaState;
+        //_replicaState = replicaState;
     }
 
     public string GetReplicationId() => _replicationId;

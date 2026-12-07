@@ -6,6 +6,8 @@ using codecrafters_redis.src.Storage;
 using codecrafters_redis.src.Storage.Stream;
 using Microsoft.Extensions.Logging;
 
+namespace codecrafters_redis.src.Commands.Handlers;
+
 public class XReadCommandHandler(
     IInMemoryStorage database,
     ILogger<XReadCommandHandler> logger
@@ -13,35 +15,32 @@ public class XReadCommandHandler(
 {
     public override Task<string> HandleAsync(XReadCommand command, CommandExecutionContext context)
     {
-        var stream = database.GetOrCreateStream(command.StreamKey!);
-        var startId = command.StartId ?? "-";
-
-        var parsedStartId = StreamEntryId.Parse(startId);
-
-        var entries = stream.GetEntriesAfter(parsedStartId);
-
         return Task.FromResult(
             RespFormatter.Array(
-                RespFormatter.Array(
-                    // streamkey
-                    RespFormatter.BulkString(command.StreamKey!),
-                    RespFormatter.Array(
-                        entries.Select(entry =>
-                            RespFormatter.Array(
-                                RespFormatter.BulkString(entry.Key.ToString()),
-                                RespFormatter.Array(
-                                    entry.Value.SelectMany(splatted => new[]
-                                    {
-                                        RespFormatter.BulkString(splatted.Key),
-                                        RespFormatter.BulkString(splatted.Value)
+               command.Streams.Select(req =>
+               {
+                   var stream = database.GetOrCreateStream(req.StreamKey!);
 
-                                    }).ToArray()
-                                )
-                            )
-                        ).ToArray()
+                   var parsedId = StreamEntryId.Create(req.StartId);
 
-                    )
-                )
-        ));
+                   var entries = stream.GetEntriesAfter(parsedId);
+
+                   return RespFormatter.Array(
+                       RespFormatter.BulkString(req.StreamKey!),
+                       RespFormatter.Array(
+                           entries.Select(entry => RespFormatter.Array(
+                               RespFormatter.BulkString(entry.Key.ToString()),
+                               RespFormatter.Array(
+                                   entry.Value.SelectMany(splatedFields => new[] {
+                                       RespFormatter.BulkString(splatedFields.Key),
+                                       RespFormatter.BulkString(splatedFields.Value)
+                                   }).ToArray()
+                               )
+                           )).ToArray()
+                       )
+                   );
+               }).ToArray()
+            )
+        );
     }
 }

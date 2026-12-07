@@ -41,14 +41,14 @@ var host = Host.CreateDefaultBuilder(args)
         services.AddSingleton<ReplicationService>();
 
         // Batch processor
-        services.AddSingleton<CommandBatchProcessor>();
+        services.AddHostedService<CommandBatchProcessor>();
 
         // Factories
         services.AddSingleton<ClientHandlerFactory>();
         services.AddSingleton<ReplicaHandlerFactory>();
 
         // Main server
-        services.AddSingleton<RedisServer>();
+        services.AddHostedService<RedisServer>();
 
         // Command Handlers
         services.AddKeyedSingleton<ICommandHandler, PingCommandHandler>(PingCommand.Name);
@@ -92,8 +92,7 @@ try
 
     logger.LogInformation("Starting Redis Server with CQRS Architecture");
 
-    var redisServer = serviceProvider.GetRequiredService<RedisServer>();
-    await redisServer.Start();
+    await host.RunAsync();
 }
 catch (Exception ex)
 {

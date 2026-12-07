@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <None Include=".github\copilot-instructions.md" />
+    <None Include=".github\workflows\ci.yml" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,5 +21,9 @@
 	<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.8" />
 	<PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.8" />
   </ItemGroup>
+
+    <ItemGroup>
+		<Compile Remove="tests\**" />
+	</ItemGroup>
 
 </Project>
