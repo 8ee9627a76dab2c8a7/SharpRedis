@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace codecrafters_redis.src.Protocol
 {
@@ -17,7 +18,7 @@ namespace codecrafters_redis.src.Protocol
             if (value == null)
                 return "$-1\r\n";
 
-            return $"${value.Length}\r\n{value}\r\n";
+            return $"${Encoding.UTF8.GetByteCount(value)}\r\n{value}\r\n";
         }
 
         public static string BulkString<TKey, TValue>(IDictionary<TKey, TValue> dictionary)
@@ -27,7 +28,7 @@ namespace codecrafters_redis.src.Protocol
 
             var items = string.Join("\r\n", dictionary.Select(kvp => $"{kvp.Key}:{kvp.Value}"));
 
-            return $"${items.Length}\r\n{items}\r\n";
+            return BulkString(items);
         }
 
         public static string Array(params string[] elements)

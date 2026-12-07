@@ -125,6 +125,30 @@ public class CommandHandlerTests : IDisposable
         Assert.Equal("*1\r\n$6\r\nuser:1\r\n", response);
     }
 
+    [Theory]
+    [InlineData("user:?", "user:1", true)]
+    [InlineData("user:?", "user:12", false)]
+    [InlineData("user:[0-9]", "user:5", true)]
+    [InlineData("user:[^0-9]", "user:5", false)]
+    [InlineData(@"user:\?", "user:?", true)]
+    [InlineData(@"user:\?", "user:1", false)]
+    [InlineData(@"user:\*", "user:*", true)]
+    [InlineData("*", "é", true)]
+    [InlineData("?", "é", false)]
+    [InlineData("??", "é", true)]
+    public async Task KeysUsesRedisGlobPatterns(string pattern, string key, bool expectedMatch)
+    {
+        var handler = new KeysCommandHandler(_storage, NullLogger<KeysCommandHandler>.Instance);
+        _storage.Set(key, "value", null);
+
+        var response = await handler.HandleAsync(new KeysCommand { Pattern = pattern }, Client);
+
+        var expected = expectedMatch
+            ? $"*1\r\n${System.Text.Encoding.UTF8.GetByteCount(key)}\r\n{key}\r\n"
+            : "*0\r\n";
+        Assert.Equal(expected, response);
+    }
+
     [Fact]
     public async Task XAddRejectsZeroAndDuplicateIdsAndRangeReturnsAcceptedEntry()
     {

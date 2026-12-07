@@ -48,6 +48,15 @@ public class RdbTests
     }
 
     [Theory]
+    [InlineData(new byte[] { 0xc1, 0x01 })]
+    [InlineData(new byte[] { 0xc2, 0x01, 0x02, 0x03 })]
+    public void TruncatedEncodedIntegerThrowsEndOfStream(byte[] bytes)
+    {
+        using var reader = new RdbReader(new MemoryStream(bytes));
+        Assert.Throws<EndOfStreamException>(() => reader.ReadRdbString());
+    }
+
+    [Theory]
     [InlineData("WRONG0011", typeof(InvalidDataException))]
     [InlineData("REDIS0010", typeof(NotSupportedException))]
     public void ParserRejectsInvalidHeaderOrVersion(string header, Type exceptionType)

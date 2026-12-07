@@ -60,6 +60,37 @@ public class RespProtocolTests
         Assert.True(buffer.IsEmpty);
     }
 
+    [Fact]
+    public void ParserPreservesEveryIncompletePrefixAndDecodesUtf8()
+    {
+        var input = Encoding.UTF8.GetBytes("*2\r\n$4\r\nECHO\r\n$2\r\né\r\n");
+        var parser = new RespParser();
+        for (int length = 0; length < input.Length; length++)
+        {
+            var buffer = new ReadOnlySequence<byte>(input.AsMemory(0, length));
+            Assert.False(parser.TryParseRESP(ref buffer, out var command, out var consumed));
+            Assert.Empty(command);
+            Assert.Equal(0, consumed);
+            Assert.Equal(input.AsSpan(0, length).ToArray(), buffer.ToArray());
+        }
+
+        var complete = new ReadOnlySequence<byte>(input);
+        Assert.True(parser.TryParseRESP(ref complete, out var parsed, out var bytesConsumed));
+        Assert.Equal(new[] { "ECHO", "é" }, parsed);
+        Assert.Equal(input.Length, bytesConsumed);
+    }
+
+    [Fact]
+    public void ParserRejectsInvalidBulkTerminatorWithoutConsumingInput()
+    {
+        var input = Encoding.UTF8.GetBytes("*1\r\n$4\r\nPINGxx");
+        var buffer = new ReadOnlySequence<byte>(input);
+        Assert.False(new RespParser().TryParseRESP(ref buffer, out var command, out var consumed));
+        Assert.Empty(command);
+        Assert.Equal(0, consumed);
+        Assert.Equal(input, buffer.ToArray());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("*2\r\n$4\r\nECHO\r\n$2\r\nh")]

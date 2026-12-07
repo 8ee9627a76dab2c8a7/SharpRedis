@@ -59,7 +59,7 @@ public class SetCommandHandler(SimpleEventBus eventBus,
         if (command.ExpiryMs.HasValue)
         {
             args.Add("PX");
-            args.Add(command.ExpiryMs.Value.ToString());
+            args.Add((command.ExpiryMs.Value.Ticks / TimeSpan.TicksPerMillisecond).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         return args;
