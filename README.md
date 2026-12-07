@@ -1,34 +1,52 @@
 [![progress-banner](https://backend.codecrafters.io/progress/redis/3b235848-8045-416d-b219-c18549ef7e81)](https://app.codecrafters.io/users/codecrafters-bot?r=2qF)
 
-This is a starting point for C# solutions to the
-["Build Your Own Redis" Challenge](https://codecrafters.io/challenges/redis).
+# SharpRedis
 
-In this challenge, you'll build a toy Redis clone that's capable of handling
-basic commands like `PING`, `SET` and `GET`. Along the way we'll learn about
-event loops, the Redis protocol and more.
+SharpRedis is a Redis-compatible server implemented in C# for the
+[CodeCrafters Build Your Own Redis challenge](https://codecrafters.io/challenges/redis).
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+## Requirements
 
-# Passing the first stage
+- .NET 9 SDK
 
-The entry point for your Redis implementation is in `src/Server.cs`. Study and
-uncomment the relevant code, and push your changes to pass the first stage:
+The application targets `net9.0`, matching the `dotnet-9.0` CodeCrafters language pack.
+
+## Run the server
+
+From the repository root, start the server on its default port, `6379`:
 
 ```sh
-git add .
-git commit -m "pass 1st stage" # any msg
-git push origin master
+./spawn_redis_server.sh
 ```
 
-That's all!
+The launcher delegates to `dotnet run --project . --configuration Release` and
+passes command-line arguments through. For example, to choose another port:
 
-# Stage 2 & beyond
+```sh
+./spawn_redis_server.sh -- --port 6380
+```
 
-Note: This section is for stages 2 and beyond.
+The server also accepts `--replicaof <host> <port>`, `--dir <path>`, and
+`--dbfilename <name>`. To run it without the launcher, use:
 
-1. Ensure you have `dotnet (6.0)` installed locally
-1. Run `./spawn_redis_server.sh` to run your Redis server, which is implemented
-   in `src/Server.cs`.
-1. Commit your changes and run `git push origin master` to submit your solution
-   to CodeCrafters. Test output will be streamed to your terminal.
+```sh
+dotnet run --project . --configuration Release -- --port 6380
+```
+
+## Build and test
+
+The solution includes the server and its test project. The following commands
+match the restore, build, and test steps in `.github/workflows/ci.yml`:
+
+```sh
+dotnet restore codecrafters-redis.sln
+dotnet build codecrafters-redis.sln --configuration Release --no-restore
+dotnet test codecrafters-redis.sln --configuration Release --no-build --verbosity normal
+```
+
+## Project layout
+
+- `Program.cs` wires up the server, storage, replication services, and command handlers.
+- `src/Server/RedisServer.cs` hosts the server; protocol and command implementations live under `src/`.
+- `tests/codecrafters-redis.Tests/` contains the test project.
+- `spawn_redis_server.sh` is the CodeCrafters launcher; leave it unchanged because the platform uses it to run submissions.
