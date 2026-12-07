@@ -203,11 +203,11 @@ public class ReplicationManager : IReplicationManager, IDisposable
                 if (offset != null && offset >= targetOffset)
                 {
                     validCount++;
-                    _logger.LogInformation($"[WAIT] ✅ Valid: replica={replica.ConnectionId}, offset={offset}, validCount={validCount}/{numReplicas}");
+                    _logger.LogInformation($"[WAIT]  Valid: replica={replica.ConnectionId}, offset={offset}, validCount={validCount}/{numReplicas}");
                 }
                 else
                 {
-                    _logger.LogInformation($"[WAIT] ❌ Invalid/Timeout: replica={replica.ConnectionId}, offset={offset}, targetOffset={targetOffset}");
+                    _logger.LogInformation($"[WAIT]  Invalid/Timeout: replica={replica.ConnectionId}, offset={offset}, targetOffset={targetOffset}");
                 }
             }
             catch (Exception ex)
