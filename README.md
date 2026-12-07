@@ -44,6 +44,32 @@ dotnet build codecrafters-redis.sln --configuration Release --no-restore
 dotnet test codecrafters-redis.sln --configuration Release --no-build --verbosity normal
 ```
 
+For local development, run the xUnit test project directly from the repository
+root. This command restores and builds as needed:
+
+```sh
+dotnet test tests/codecrafters-redis.Tests/codecrafters-redis.Tests.csproj
+```
+
+To run one test class or method, use a fully qualified name filter:
+
+```sh
+dotnet test tests/codecrafters-redis.Tests/codecrafters-redis.Tests.csproj --filter "FullyQualifiedName~StreamDataTests"
+```
+
+To collect line and branch coverage with the project's existing Coverlet
+collector:
+
+```sh
+dotnet test tests/codecrafters-redis.Tests/codecrafters-redis.Tests.csproj --collect:"XPlat Code Coverage"
+```
+
+The Cobertura XML report is written under the test project's `TestResults/`
+directory. These tests do not require a running Redis server. Some regression
+tests currently fail because they expose existing defects; a failing test run
+therefore also causes the CI test step to fail. Coverage indicates which code
+was executed, not whether all behavior is correct.
+
 ## Project layout
 
 - `Program.cs` wires up the server, storage, replication services, and command handlers.
