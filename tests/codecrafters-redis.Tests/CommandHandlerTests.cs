@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net.Sockets;
 using codecrafters_redis.src.Application;
 using codecrafters_redis.src.Commands;
@@ -7,6 +8,7 @@ using codecrafters_redis.src.EventBus;
 using codecrafters_redis.src.EventBus.Events;
 using codecrafters_redis.src.Models;
 using codecrafters_redis.src.Storage;
+using codecrafters_redis.src.Storage.Stream;
 using codecrafters_redis.src.Transport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,6 +25,8 @@ public class CommandHandlerTests : IDisposable
 
     private CommandExecutionContext Client => CommandExecutionContext.ForClient(_connection);
     private CommandExecutionContext Replica => CommandExecutionContext.ForReplica(_connection);
+    private static ImmutableDictionary<string, string> Fields =>
+        ImmutableDictionary<string, string>.Empty.Add("temperature", "95");
 
     [Fact]
     public async Task SetFromClientStoresValueAndPublishesReplicationEvent()
@@ -177,6 +181,29 @@ public class CommandHandlerTests : IDisposable
         var response = await read.HandleAsync(new XReadCommand { Streams = [new("events", "1-0")] }, Client);
 
         Assert.Equal("*1\r\n*2\r\n$6\r\nevents\r\n*1\r\n*2\r\n$3\r\n2-0\r\n*2\r\n$5\r\nfield\r\n$5\r\nvalue\r\n", response);
+    }
+
+    [Fact]
+    public async Task XReadReturnsNullArrayWhenNothingIsNew()
+    {
+        _storage.GetOrCreateStream("s").TryAddEntry(new StreamEntryId(0, 1), Fields);
+        var read = new XReadCommandHandler(_storage, NullLogger<XReadCommandHandler>.Instance);
+
+        Assert.Equal("*-1\r\n",
+            await read.HandleAsync(new XReadCommand { Streams = [new("s", "0-1")] }, Client));
+    }
+
+    [Fact]
+    public async Task XReadSkipsStreamsWithoutNewEntries()
+    {
+        _storage.GetOrCreateStream("old").TryAddEntry(new StreamEntryId(0, 1), Fields);
+        _storage.GetOrCreateStream("new").TryAddEntry(new StreamEntryId(0, 2), Fields);
+        var read = new XReadCommandHandler(_storage, NullLogger<XReadCommandHandler>.Instance);
+
+        var response = await read.HandleAsync(
+            new XReadCommand { Streams = [new("old", "0-1"), new("new", "0-1")] }, Client);
+
+        Assert.StartsWith("*1\r\n*2\r\n$3\r\nnew\r\n", response);
     }
 
     [Fact]
