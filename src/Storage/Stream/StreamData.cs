@@ -71,7 +71,7 @@ public class StreamData : IDisposable
         }
     }
 
-    public IEnumerable<KeyValuePair<StreamEntryId, ImmutableDictionary<string, string>>> GetEntriesAfter(StreamEntryId startId)
+    public List<KeyValuePair<StreamEntryId, ImmutableDictionary<string, string>>> GetEntriesAfter(StreamEntryId startId)
     {
         _lock.EnterReadLock();
         try
