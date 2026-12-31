@@ -7,6 +7,8 @@ namespace codecrafters_redis.src.Protocol
 {
     public static class RespFormatter
     {
+        public const string NullArray = "*-1\r\n";
+        
         public static string SimpleString(string value) => $"+{value}\r\n";
 
         public static string Integer(int value) => $":{value}\r\n";
