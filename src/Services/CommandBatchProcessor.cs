@@ -39,40 +39,10 @@ namespace codecrafters_redis.src.Services
 
                     foreach (var item in batch)
                     {
-                        try
+                        Task execution = RunCommandAsync(item, stoppingToken);
+                        if (! IsBlockingRead(item))
                         {
-                            var context = item.IsFromClient
-                               ? CommandExecutionContext.ForClient(item.Connection)
-                               : CommandExecutionContext.ForReplica(item.Connection);
-
-                            var commandType = item.Command[0].ToUpperInvariant();
-                            var args = item.Command.Skip(1).ToList();
-
-                            var response = await _dispatcher.DispatchAsync(
-                                commandType,
-                                args,
-                                context,
-                                stoppingToken);
-
-                            var sendResponse = item.IsFromClient && !string.IsNullOrEmpty(response);
-
-                            _logger.LogDebug(
-                                "Processed {Command} (fromClient: {IsFromClient}, responseLength: {ResponseLength}, sent: {Sent})",
-                                commandType, item.IsFromClient, response?.Length ?? 0, sendResponse);
-
-                            if (sendResponse)
-                            {
-                                await item.Connection.SendRawDataAsync(Encoding.UTF8.GetBytes(response!));
-                            }
-                        }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                        {
-                            _logger.LogDebug("Command processing cancelled");
-                            break;
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogError(ex, "Error processing command {Command}", item.Command[0]);
+                            await execution;
                         }
                     }
                 }
@@ -86,6 +56,53 @@ namespace codecrafters_redis.src.Services
                 _logger.LogCritical(ex, "CommandBatchProcessor fatal error");
                 throw;
             }
+        }
+
+        private async Task<bool> RunCommandAsync(CommandQueueItem item, CancellationToken stoppingToken)
+        {
+            try
+            {
+                var context = item.IsFromClient
+                   ? CommandExecutionContext.ForClient(item.Connection)
+                   : CommandExecutionContext.ForReplica(item.Connection);
+
+                var commandType = item.Command[0].ToUpperInvariant();
+                var args = item.Command.Skip(1).ToList();
+
+                var response = await _dispatcher.DispatchAsync(
+                    commandType,
+                    args,
+                    context,
+                    stoppingToken);
+
+                var sendResponse = item.IsFromClient && !string.IsNullOrEmpty(response);
+
+                _logger.LogDebug(
+                    "Processed {Command} (fromClient: {IsFromClient}, responseLength: {ResponseLength}, sent: {Sent})",
+                    commandType, item.IsFromClient, response?.Length ?? 0, sendResponse);
+
+                if (sendResponse)
+                {
+                    await item.Connection.SendRawDataAsync(Encoding.UTF8.GetBytes(response!));
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                _logger.LogDebug("Command processing cancelled");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error processing command {Command}", item.Command[0]);
+            }
+
+            return true;
+        }
+
+        private static bool IsBlockingRead(CommandQueueItem item)
+        {
+            return item.Command[0].Equals("XREAD", StringComparison.OrdinalIgnoreCase) && 
+                    item.Command.Contains("BLOCK", StringComparer.OrdinalIgnoreCase);
         }
     }
 }
