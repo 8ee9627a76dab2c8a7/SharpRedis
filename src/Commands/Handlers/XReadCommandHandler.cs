@@ -14,25 +14,47 @@ public class XReadCommandHandler(
     ILogger<XReadCommandHandler> logger
     ) : CommandHandlerBase<XReadCommand>
 {
-    public override Task<string> HandleAsync(XReadCommand command, CommandExecutionContext context)
+    public async override Task<string> HandleAsync(XReadCommand command, CommandExecutionContext context)
     {
-        var results = new List<string>(command.Streams.Count);
+        using var timeout = new CancellationTokenSource();
+        if (command.BlockMs > 0)
+            timeout.CancelAfter(command.BlockMs.Value);
 
-        foreach (var req in command.Streams)
+        while (true)
         {
-            var stream = database.GetOrCreateStream(req.StreamKey!);
-            var parsedId = StreamEntryId.Create(req.StartId);
-            var entries = stream.GetEntriesAfter(parsedId);
+            var results = new List<string>(command.Streams.Count);
+            var signals = new List<Task>(command.Streams.Count);
 
-            if (entries.Count == 0)
-                continue;
+            foreach (var req in command.Streams)
+            {
+                var stream = database.GetOrCreateStream(req.StreamKey!);
+                var parsedId = StreamEntryId.Create(req.StartId);
 
-            results.Add(FormatStream(req.StreamKey!, entries));
+                signals.Add(stream.NextEntry);
+                
+                var entries = stream.GetEntriesAfter(parsedId);
+
+                if (entries.Count == 0)
+                    continue;
+
+                results.Add(FormatStream(req.StreamKey!, entries));
+            }
+
+            if (results.Count > 0)
+                return RespFormatter.Array(results.ToArray());
+
+            if (!command.IsBlocking)
+                return RespFormatter.NullArray;
+
+            try
+            {
+                await Task.WhenAny(signals).WaitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return RespFormatter.NullArray;
+            }
         }
-
-        return Task.FromResult(results.Count == 0
-            ? RespFormatter.NullArray
-            : RespFormatter.Array(results.ToArray()));
     }
 
     private static string FormatStream(

@@ -7,13 +7,10 @@ public class StreamData : IDisposable
 {
     private readonly SortedDictionary<StreamEntryId, ImmutableDictionary<string, string>> _entries = new();
     private StreamEntryId? _lastEntryId;
-    
-    private TaskCompletionSource _newEntry = CreateSignal();
-    
     private static TaskCompletionSource CreateSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile TaskCompletionSource _newEntry = CreateSignal();
+    public Task NextEntry => _newEntry.Task;
 
-    
-    
     public StreamEntryId? LastEntryId 
     {
         get
@@ -57,6 +54,10 @@ public class StreamData : IDisposable
                 return false;
             _entries.Add(Id, fields);
             _lastEntryId = Id;
+            var previous = _newEntry;
+            _newEntry = CreateSignal();
+            previous.SetResult();
+            
             return true;
         }
         finally
